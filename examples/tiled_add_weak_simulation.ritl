@@ -1,0 +1,84 @@
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic TiledBinaryAdd using real_exact {
+    input x : tensor<f64, []>;
+    input y : tensor<f64, []>;
+
+    value z : tensor<f64, []>;
+
+    op sum = add(x, y) -> z;
+
+    observe z;
+}
+
+execution tiled for TiledBinaryAdd {
+    exec_value ex_x : tensor<f64, []>;
+    exec_value ex_y : tensor<f64, []>;
+    exec_value ex_p0 : tensor<f64, []>;
+    exec_value ex_p1 : tensor<f64, []>;
+    exec_value ex_z : tensor<f64, []>;
+
+    slot sx : tensor<f64, []>;
+    slot sy : tensor<f64, []>;
+    slot sp0 : tensor<f64, []>;
+    slot sp1 : tensor<f64, []>;
+    slot sz : tensor<f64, []>;
+
+    encode {
+        input x -> sx as ex_x using identity_f64;
+        input y -> sy as ex_y using identity_f64;
+    }
+
+    action Partial0 using real_exact {
+        read sx as ex_x;
+        read sy as ex_y;
+        call tile_add_partial(ex_x, ex_y; index = 0, count = 2)
+            -> (sp0 as ex_p0);
+        implements [sum];
+        summary by tile_add_partial [sum] (index = 0, count = 2);
+    }
+
+    action Partial1 using real_exact {
+        read sx as ex_x;
+        read sy as ex_y;
+        call tile_add_partial(ex_x, ex_y; index = 1, count = 2)
+            -> (sp1 as ex_p1);
+        implements [sum];
+        summary by tile_add_partial [sum] (index = 1, count = 2);
+    }
+
+    action Finalize using real_exact {
+        read sp0 as ex_p0;
+        read sp1 as ex_p1;
+        call tile_add_finalize(ex_p0, ex_p1; count = 2)
+            -> (sz as ex_z);
+        implements [sum];
+        summary by tile_add_finalize [sum] (count = 2);
+    }
+
+    precedence Partial0 < Finalize;
+    precedence Partial1 < Finalize;
+
+    decode {
+        sz as ex_z -> output z using identity_f64;
+    }
+}
+
+domain all_tiled_add_inputs for TiledBinaryAdd = all;
+discrepancy exact_tiled_add_output for TiledBinaryAdd = exact;
+
+certify tiled_add_exact
+    execution tiled
+    refines TiledBinaryAdd
+    on all_tiled_add_inputs
+    with exact_tiled_add_output
+    tolerance 0.0
+{
+    safety by slot_analysis;
+    semantics by construction weak_forward;
+}

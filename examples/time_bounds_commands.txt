@@ -1,0 +1,13 @@
+# Milestone 3C standalone certificate examples.
+
+ritl resource-time-bound --span 0 --volumes 6,8 --capacities 1,1
+ritl resource-time-bound --span 0 --volumes 6,8 --shared-support 1
+
+ritl work-span-bound --work 15 --span 12 --processors 2
+
+ritl roofline-bound --operations 2000 --bytes 800 --compute-rate 1000 --bandwidth-rate 200
+
+ritl message-bound --payloads 1,1,1,1 --startup 1/50 --bandwidth-rate 16 --lanes 1
+
+ritl duplex-bound --outbound 6 --inbound 8 --mode full --outbound-rate 1 --inbound-rate 1
+ritl duplex-bound --outbound 6 --inbound 8 --mode half --aggregate-rate 1

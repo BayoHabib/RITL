@@ -1,0 +1,94 @@
+// One pure ReLU result feeds two branches; the second branch can recompute it.
+
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic Rematerialization using real_exact {
+    input x : tensor<f64, [8]>;
+    input p : tensor<f64, [8]>;
+    input q : tensor<f64, [8]>;
+
+    value a : tensor<f64, [8]>;
+    value left : tensor<f64, [8]>;
+    value right : tensor<f64, [8]>;
+    value out : tensor<f64, [8]>;
+
+    op produce = relu(x) -> a;
+    op left_branch = add(a, p) -> left;
+    op right_branch = add(a, q) -> right;
+    op join = add(left, right) -> out;
+
+    observe out;
+}
+
+execution rematerialization for Rematerialization {
+    exec_value ex_x : tensor<f64, [8]>;
+    exec_value ex_p : tensor<f64, [8]>;
+    exec_value ex_q : tensor<f64, [8]>;
+    exec_value ex_a : tensor<f64, [8]>;
+    exec_value ex_left : tensor<f64, [8]>;
+    exec_value ex_right : tensor<f64, [8]>;
+    exec_value ex_out : tensor<f64, [8]>;
+
+    slot s_x : tensor<f64, [8]>;
+    slot s_p : tensor<f64, [8]>;
+    slot s_q : tensor<f64, [8]>;
+    slot s_a : tensor<f64, [8]>;
+    slot s_left : tensor<f64, [8]>;
+    slot s_right : tensor<f64, [8]>;
+    slot s_out : tensor<f64, [8]>;
+
+    encode {
+        input x -> s_x as ex_x using identity_f64;
+        input p -> s_p as ex_p using identity_f64;
+        input q -> s_q as ex_q using identity_f64;
+    }
+
+    action Producer using real_exact {
+        read s_x as ex_x;
+        call relu(ex_x) -> (s_a as ex_a);
+        implements [produce];
+    }
+
+    action Left using real_exact {
+        read s_a as ex_a;
+        read s_p as ex_p;
+        call add(ex_a, ex_p) -> (s_left as ex_left);
+        implements [left_branch];
+    }
+
+    action Right using real_exact {
+        read s_a as ex_a;
+        read s_q as ex_q;
+        call add(ex_a, ex_q) -> (s_right as ex_right);
+        implements [right_branch];
+    }
+
+    action Join using real_exact {
+        read s_left as ex_left;
+        read s_right as ex_right;
+        call add(ex_left, ex_right) -> (s_out as ex_out);
+        implements [join];
+    }
+
+    precedence Producer < Left;
+    precedence Producer < Right;
+    precedence Left < Join;
+    precedence Right < Join;
+
+    decode {
+        s_out as ex_out -> output out using identity_f64;
+    }
+}
+
+materialization rematerialization_values for rematerialization {
+    baseline 192 B;
+    value ex_a as m_a produced_by Producer consumed_by [Left, Right] size 64 B;
+    value ex_left as m_left produced_by Left consumed_by [Join] size 64 B;
+    value ex_right as m_right produced_by Right consumed_by [Join] size 64 B;
+    value ex_out as m_out produced_by Join consumed_by [] size 64 B retain;
+}

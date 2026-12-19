@@ -1,0 +1,13 @@
+[package]
+name = "ritl-kernel-demand"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-analysis = { path = "../ritl-analysis" }
+ritl-bounds = { path = "../ritl-bounds" }
+ritl-hash = { path = "../ritl-hash" }
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "ritl-bounds"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-analysis = { path = "../ritl-analysis" }
+ritl-execution = { path = "../ritl-execution" }
+
+[dev-dependencies]
+ritl-hir = { path = "../ritl-hir" }
+ritl-semantics = { path = "../ritl-semantics" }
+ritl-syntax = { path = "../ritl-syntax" }
+
+[lints]
+workspace = true

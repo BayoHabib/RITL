@@ -1,0 +1,2 @@
+ritl attention-demand --batch 1 --heads 32 --queries 2048 --keys 2048 --query-key-width 128 --value-width 128 --scalar-bytes 2
+ritl attention-online --batch 1 --heads 2 --queries 3 --keys 4 --query-key-width 5 --value-width 6 --scalar-bytes 2 --blocks 1,3

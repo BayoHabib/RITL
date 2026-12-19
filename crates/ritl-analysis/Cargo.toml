@@ -1,0 +1,16 @@
+[package]
+name = "ritl-analysis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-execution = { path = "../ritl-execution" }
+ritl-hir = { path = "../ritl-hir" }
+
+[dev-dependencies]
+ritl-semantics = { path = "../ritl-semantics" }
+ritl-syntax = { path = "../ritl-syntax" }
+
+[lints]
+workspace = true

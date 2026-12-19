@@ -1,0 +1,13 @@
+[package]
+name = "ritl-numerics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-bounds = { path = "../ritl-bounds" }
+ritl-hash = { path = "../ritl-hash" }
+ritl-kernel-demand = { path = "../ritl-kernel-demand" }
+
+[lints]
+workspace = true

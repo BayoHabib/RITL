@@ -1,0 +1,76 @@
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic ForkJoin using real_exact {
+    input x : tensor<f64, []>;
+
+    value u : tensor<f64, []>;
+    value v : tensor<f64, []>;
+    value y : tensor<f64, []>;
+
+    op f = add_const(x; value = 1.0) -> u;
+    op g = scale(x; alpha = 2.0) -> v;
+    op h = add(u, v) -> y;
+
+    observe y;
+}
+
+execution baseline for ForkJoin {
+    exec_value ex_x : tensor<f64, []>;
+    exec_value ex_u : tensor<f64, []>;
+    exec_value ex_v : tensor<f64, []>;
+    exec_value ex_y : tensor<f64, []>;
+
+    slot sx : tensor<f64, []>;
+    slot su : tensor<f64, []>;
+    slot sv : tensor<f64, []>;
+    slot sy : tensor<f64, []>;
+
+    encode {
+        input x -> sx as ex_x using identity_f64;
+    }
+
+    action F using real_exact {
+        read sx as ex_x;
+        call add_const(ex_x; value = 1.0) -> (su as ex_u);
+        implements [f];
+    }
+
+    action G using real_exact {
+        read sx as ex_x;
+        call scale(ex_x; alpha = 2.0) -> (sv as ex_v);
+        implements [g];
+    }
+
+    action H using real_exact {
+        read su as ex_u;
+        read sv as ex_v;
+        call add(ex_u, ex_v) -> (sy as ex_y);
+        implements [h];
+    }
+
+    precedence F < H;
+    precedence G < H;
+
+    decode {
+        sy as ex_y -> output y using identity_f64;
+    }
+}
+
+domain all_fork_join_inputs for ForkJoin = all;
+discrepancy exact_output for ForkJoin = exact;
+
+certify baseline_exact
+    execution baseline
+    refines ForkJoin
+    on all_fork_join_inputs
+    with exact_output
+    tolerance 0.0
+{
+    safety by slot_analysis;
+    semantics by construction direct_identity;
+}

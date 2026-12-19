@@ -1,0 +1,4 @@
+ritl pointwise-work --points 8 --coordinate multiply --per-point 3
+ritl row-reduction --rows 2 --width 8 --association balanced --reassociation-permitted true
+ritl layernorm-demand --rows 2 --width 4 --scalar-bytes 2
+ritl kernel-compose --coordinate add --work-a 10 --work-b 6 --forward-payload 100 --reverse-payload 80 --intermediate-bytes 20

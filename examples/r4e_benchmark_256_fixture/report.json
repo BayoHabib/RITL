@@ -1,0 +1,28 @@
+{
+  "schema": "ritl.external.triton.benchmark-report/1",
+  "compiler_report_id": "dc0273c49cdb04afba4fbd2740df63c5ae3a9fd4e496cd2ee429577de188121b",
+  "device_name": "synthetic-test-only",
+  "device_uuid": "synthetic-test-only",
+  "backend": "cuda",
+  "target_arch": "sm_test",
+  "driver_version": "synthetic-test-only",
+  "host_os": "synthetic-test-only",
+  "host_arch": "synthetic-test-only",
+  "kernel_name": "tiled_add_kernel",
+  "block_size": 256,
+  "num_warps": 4,
+  "element_count": 1,
+  "input_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "harness_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "timer": "synthetic-test-only",
+  "synchronization": "synthetic-test-only",
+  "warmup_duration_ms": 25,
+  "measurement_duration_ms": 100,
+  "samples_ns": [800, 700, 750, 850],
+  "output_validation": {
+    "status": "passed",
+    "method": "synthetic-test-only",
+    "cases": 4,
+    "evidence_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+  }
+}

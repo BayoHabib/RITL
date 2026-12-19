@@ -1,0 +1,6 @@
+ritl reduction-demand --n 16 --scalar-bytes 2
+ritl prebinding-audit --claim physical-traffic
+ritl prebinding-audit --claim store-fit
+ritl prebinding-audit --claim elapsed-span
+ritl prebinding-audit --claim equal-intensity-latency
+ritl kernel-demand-status

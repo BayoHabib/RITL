@@ -1,0 +1,66 @@
+// Negative conformance: A destructively overwrites x before B consumes x.
+
+numerics exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic IdentityResidual using exact {
+    input x : tensor<f64, [4]>;
+
+    value z : tensor<f64, [4]>;
+    value q : tensor<f64, [4]>;
+    value y : tensor<f64, [4]>;
+
+    op a = relu(x) -> z;
+    op b = scale(x; alpha = 1.0) -> q;
+    op j = add(z, q) -> y;
+
+    observe y;
+}
+
+execution destructive_alias for IdentityResidual {
+    exec_value ex_x : tensor<f64, [4]>;
+    exec_value ex_z : tensor<f64, [4]>;
+    exec_value ex_q : tensor<f64, [4]>;
+    exec_value ex_y : tensor<f64, [4]>;
+
+    slot sx : tensor<f64, [4]>;
+    slot sq : tensor<f64, [4]>;
+    slot sy : tensor<f64, [4]>;
+
+    encode {
+        input x -> sx as ex_x using identity_f64;
+    }
+
+    action A using exact_f64 {
+        read sx as ex_x;
+        call relu(ex_x) -> (sx as ex_z);
+        implements [a];
+    }
+
+    action B using exact_f64 {
+        read sx as ex_x;
+        call scale(ex_x; alpha = 1.0) -> (sq as ex_q);
+        implements [b];
+    }
+
+    action J using exact_f64 {
+        read sx as ex_z;
+        read sq as ex_q;
+        call add(ex_z, ex_q) -> (sy as ex_y);
+        implements [j];
+    }
+
+    precedence A < J;
+    precedence B < J;
+
+    decode {
+        sy as ex_y -> output y using identity_f64;
+    }
+}
+
+domain all_inputs for IdentityResidual = all;
+discrepancy exact_output for IdentityResidual = exact;

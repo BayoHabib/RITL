@@ -1,0 +1,11 @@
+[package]
+name = "ritl-serving"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-hash = { path = "../ritl-hash" }
+
+[lints]
+workspace = true

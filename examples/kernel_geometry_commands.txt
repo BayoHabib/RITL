@@ -1,0 +1,3 @@
+ritl access-affine --batch 4 --width 3 --x-bytes 2 --bias-bytes 2 --y-bytes 2
+ritl stencil-demand --n 6 --scalar-bytes 2
+ritl contraction-ledger --rows 256 --reduction 256 --columns 512 --row-tile 32 --reduction-tile 64 --column-tile 64 --scalar-bytes 2

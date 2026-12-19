@@ -1,0 +1,145 @@
+// Small three-class CNN accepted by the current RITL Core 0.1 compiler.
+// Input: one 8x8 grayscale image in NCHW layout.
+// Output: three class logits represented as [1, 3, 1, 1].
+
+const B = 1;
+const Cin = 1;
+const Hin = 8;
+const Hidden = 2;
+const Hfeature = 6;
+const Classes = 3;
+
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic TinyCnn using real_exact {
+    input image : tensor<f64, [B, Cin, Hin, Hin]>;
+
+    // Two learned 3x3 feature detectors.
+    param Wfeature : tensor<f64, [Hidden, Cin, 3, 3]>;
+
+    // One 6x6 filter per class and hidden channel. Because the feature map is
+    // 6x6, this convolution produces one scalar logit per class.
+    param Wclass : tensor<f64, [Classes, Hidden, Hfeature, Hfeature]>;
+
+    value features_linear : tensor<f64, [B, Hidden, Hfeature, Hfeature]>;
+    value features : tensor<f64, [B, Hidden, Hfeature, Hfeature]>;
+    value logits : tensor<f64, [B, Classes, 1, 1]>;
+
+    op feature_conv = conv2d(
+        image,
+        Wfeature;
+        stride = [1, 1],
+        padding = [0, 0],
+        dilation = [1, 1],
+        groups = 1
+    ) -> features_linear;
+
+    op feature_relu = relu(features_linear) -> features;
+
+    op class_conv = conv2d(
+        features,
+        Wclass;
+        stride = [1, 1],
+        padding = [0, 0],
+        dilation = [1, 1],
+        groups = 1
+    ) -> logits;
+
+    observe logits;
+}
+
+// This candidate materializes each layer output in a distinct logical slot.
+// It deliberately says nothing yet about cache levels, GPU blocks, or a
+// physical allocator.
+execution layer_by_layer for TinyCnn {
+    exec_value ex_image : tensor<f64, [B, Cin, Hin, Hin]>;
+    exec_value ex_Wfeature : tensor<f64, [Hidden, Cin, 3, 3]>;
+    exec_value ex_Wclass : tensor<f64, [Classes, Hidden, Hfeature, Hfeature]>;
+    exec_value ex_features_linear : tensor<f64, [B, Hidden, Hfeature, Hfeature]>;
+    exec_value ex_features : tensor<f64, [B, Hidden, Hfeature, Hfeature]>;
+    exec_value ex_logits : tensor<f64, [B, Classes, 1, 1]>;
+
+    slot s_image : tensor<f64, [B, Cin, Hin, Hin]>;
+    slot s_Wfeature : tensor<f64, [Hidden, Cin, 3, 3]>;
+    slot s_Wclass : tensor<f64, [Classes, Hidden, Hfeature, Hfeature]>;
+    slot s_features_linear : tensor<f64, [B, Hidden, Hfeature, Hfeature]>;
+    slot s_features : tensor<f64, [B, Hidden, Hfeature, Hfeature]>;
+    slot s_logits : tensor<f64, [B, Classes, 1, 1]>;
+
+    encode {
+        input image -> s_image as ex_image using identity_f64;
+        param Wfeature -> s_Wfeature as ex_Wfeature using identity_f64;
+        param Wclass -> s_Wclass as ex_Wclass using identity_f64;
+    }
+
+    action FeatureConv using real_exact {
+        read s_image as ex_image;
+        read s_Wfeature as ex_Wfeature;
+        call conv2d(
+            ex_image,
+            ex_Wfeature;
+            stride = [1, 1],
+            padding = [0, 0],
+            dilation = [1, 1],
+            groups = 1
+        ) -> (s_features_linear as ex_features_linear);
+        implements [feature_conv];
+    }
+
+    action FeatureRelu using real_exact {
+        read s_features_linear as ex_features_linear;
+        call relu(ex_features_linear)
+            -> (s_features as ex_features);
+        implements [feature_relu];
+    }
+
+    action ClassConv using real_exact {
+        read s_features as ex_features;
+        read s_Wclass as ex_Wclass;
+        call conv2d(
+            ex_features,
+            ex_Wclass;
+            stride = [1, 1],
+            padding = [0, 0],
+            dilation = [1, 1],
+            groups = 1
+        ) -> (s_logits as ex_logits);
+        implements [class_conv];
+    }
+
+    precedence FeatureConv < FeatureRelu;
+    precedence FeatureRelu < ClassConv;
+
+    decode {
+        s_logits as ex_logits -> output logits using identity_f64;
+    }
+}
+
+// A source-level affine refinement of one execution boundary. Other accesses
+// remain conservative when this declaration is selected. `identity` names the
+// declaration; it is content-addressed by the compiler, not treated as proof.
+dataflow tiny_cnn_feature_access for layer_by_layer {
+    access FeatureConv read ex_image
+        domain [n=B, g=1, co=Hidden, ho=Hfeature, wo=Hfeature, ci=Cin, kh=3, kw=3]
+        map [n, ci, ho + kh, wo + kw]
+        subset reindex_image
+        guard in_bounds
+        identity feature_conv_image;
+}
+
+// Persistent input and parameters are represented by a disjoint baseline:
+// image=512 B, Wfeature=144 B, Wclass=1728 B, total=2384 B.
+materialization tiny_cnn_activations for layer_by_layer {
+    baseline 2384 B;
+    value ex_features_linear as m_features_linear
+        produced_by FeatureConv consumed_by [FeatureRelu] size 576 B;
+    value ex_features as m_features
+        produced_by FeatureRelu consumed_by [ClassConv] size 576 B;
+    value ex_logits as m_logits
+        produced_by ClassConv consumed_by [] size 24 B retain;
+}

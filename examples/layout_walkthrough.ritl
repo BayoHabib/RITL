@@ -1,0 +1,61 @@
+// A dense 2x3 intermediate receives a column-major physical layout.
+
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic LayoutWalkthrough using real_exact {
+    input x : tensor<f64, [2, 3]>;
+    input p : tensor<f64, [2, 3]>;
+    value z : tensor<f64, [2, 3]>;
+    value y : tensor<f64, [2, 3]>;
+
+    op first = add(x, p) -> z;
+    op second = relu(z) -> y;
+    observe y;
+}
+
+execution layout_walkthrough for LayoutWalkthrough {
+    exec_value ex_x : tensor<f64, [2, 3]>;
+    exec_value ex_p : tensor<f64, [2, 3]>;
+    exec_value ex_z : tensor<f64, [2, 3]>;
+    exec_value ex_y : tensor<f64, [2, 3]>;
+
+    slot s_x : tensor<f64, [2, 3]>;
+    slot s_p : tensor<f64, [2, 3]>;
+    slot s_z : tensor<f64, [2, 3]>;
+    slot s_y : tensor<f64, [2, 3]>;
+
+    encode {
+        input x -> s_x as ex_x using identity_f64;
+        input p -> s_p as ex_p using identity_f64;
+    }
+
+    action First using real_exact {
+        read s_x as ex_x;
+        read s_p as ex_p;
+        call add(ex_x, ex_p) -> (s_z as ex_z);
+        implements [first];
+    }
+
+    action Second using real_exact {
+        read s_z as ex_z;
+        call relu(ex_z) -> (s_y as ex_y);
+        implements [second];
+    }
+
+    precedence First < Second;
+
+    decode {
+        s_y as ex_y -> output y using identity_f64;
+    }
+}
+
+materialization layout_values for layout_walkthrough {
+    baseline 96 B;
+    value ex_z as m_z produced_by First consumed_by [Second] size 48 B;
+    value ex_y as m_y produced_by Second consumed_by [] size 48 B retain;
+}

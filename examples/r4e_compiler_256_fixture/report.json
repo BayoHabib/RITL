@@ -1,0 +1,29 @@
+{
+  "schema": "ritl.external.triton.compiler-report/1",
+  "triton_version": "synthetic-test-only",
+  "python_version": "synthetic-test-only",
+  "backend": "cuda",
+  "target_arch": "sm_test",
+  "warp_size": 32,
+  "driver_version": "synthetic-test-only",
+  "kernel_name": "tiled_add_kernel",
+  "source_sha256": "347a2a2c50107055f338b420e57f7d33db5cd5757addf92a9ad209bfc6a985c9",
+  "block_size": 256,
+  "num_warps": 4,
+  "num_stages": 3,
+  "shared_memory_bytes": 0,
+  "artifacts": [
+    {
+      "stage": "ttir",
+      "file": "kernel.ttir",
+      "sha256": "467443c5d99bb5d4cff025db8d2573e762b33e27c1c8ffe0fc8931a4f08f3b21",
+      "byte_len": 62
+    },
+    {
+      "stage": "cubin",
+      "file": "kernel.cubin",
+      "sha256": "60c2c9f398794387b851a768c7f05afb304311f7225e5983b61a9893caf6de48",
+      "byte_len": 50
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+// RITL Core 0.1 projected residual conformance example
+
+const B = 1;
+const Cin = 64;
+const Cout = 128;
+const Hin = 56;
+const Hout = 28;
+
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic ProjectedResidual using real_exact {
+    input x : tensor<f64, [B, Cin, Hin, Hin]>;
+
+    param W1 : tensor<f64, [Cout, Cin, 3, 3]>;
+    param W2 : tensor<f64, [Cout, Cout, 3, 3]>;
+    param Ws : tensor<f64, [Cout, Cin, 1, 1]>;
+
+    value z1 : tensor<f64, [B, Cout, Hout, Hout]>;
+    value z2 : tensor<f64, [B, Cout, Hout, Hout]>;
+    value z3 : tensor<f64, [B, Cout, Hout, Hout]>;
+    value q  : tensor<f64, [B, Cout, Hout, Hout]>;
+    value z4 : tensor<f64, [B, Cout, Hout, Hout]>;
+    value y  : tensor<f64, [B, Cout, Hout, Hout]>;
+
+    op c1 = conv2d(x, W1; stride = [2, 2], padding = [1, 1]) -> z1;
+    op r1 = relu(z1) -> z2;
+    op c2 = conv2d(z2, W2; stride = [1, 1], padding = [1, 1]) -> z3;
+    op cs = conv2d(x, Ws; stride = [2, 2], padding = [0, 0]) -> q;
+    op join = add(z3, q) -> z4;
+    op r2 = relu(z4) -> y;
+
+    observe y;
+}
+
+
+parameters zero_weights for ProjectedResidual {
+    bind W1 = external "params/projected_residual/W1.raw" encoding raw_le sha256 "250480ecefa3655c774b6a4e5d4eb16675ee4f181c2285c25020fac6e3aaf3b5";
+    bind W2 = external "params/projected_residual/W2.raw" encoding raw_le sha256 "a76c77fe203db862b48214c88fbdc1d5560655ccba2f7a2c7166baf6f846e856";
+    bind Ws = external "params/projected_residual/Ws.raw" encoding raw_le sha256 "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31";
+}
+
+execution baseline for ProjectedResidual {
+    exec_value ex_x  : tensor<f64, [B, Cin, Hin, Hin]>;
+    exec_value ex_W1 : tensor<f64, [Cout, Cin, 3, 3]>;
+    exec_value ex_W2 : tensor<f64, [Cout, Cout, 3, 3]>;
+    exec_value ex_Ws : tensor<f64, [Cout, Cin, 1, 1]>;
+
+    exec_value ex_z1 : tensor<f64, [B, Cout, Hout, Hout]>;
+    exec_value ex_z2 : tensor<f64, [B, Cout, Hout, Hout]>;
+    exec_value ex_z3 : tensor<f64, [B, Cout, Hout, Hout]>;
+    exec_value ex_q  : tensor<f64, [B, Cout, Hout, Hout]>;
+    exec_value ex_z4 : tensor<f64, [B, Cout, Hout, Hout]>;
+    exec_value ex_y  : tensor<f64, [B, Cout, Hout, Hout]>;
+
+    slot sx  : tensor<f64, [B, Cin, Hin, Hin]>;
+    slot sW1 : tensor<f64, [Cout, Cin, 3, 3]>;
+    slot sW2 : tensor<f64, [Cout, Cout, 3, 3]>;
+    slot sWs : tensor<f64, [Cout, Cin, 1, 1]>;
+
+    slot sz1 : tensor<f64, [B, Cout, Hout, Hout]>;
+    slot sz2 : tensor<f64, [B, Cout, Hout, Hout]>;
+    slot sz3 : tensor<f64, [B, Cout, Hout, Hout]>;
+    slot sq  : tensor<f64, [B, Cout, Hout, Hout]>;
+    slot sz4 : tensor<f64, [B, Cout, Hout, Hout]>;
+    slot sy  : tensor<f64, [B, Cout, Hout, Hout]>;
+
+    encode {
+        input x -> sx as ex_x using identity_f64;
+        param W1 -> sW1 as ex_W1 using identity_f64;
+        param W2 -> sW2 as ex_W2 using identity_f64;
+        param Ws -> sWs as ex_Ws using identity_f64;
+    }
+
+    action C1 using real_exact {
+        read sx as ex_x;
+        read sW1 as ex_W1;
+        call conv2d(ex_x, ex_W1; stride = [2, 2], padding = [1, 1])
+            -> (sz1 as ex_z1);
+        implements [c1];
+    }
+
+    action R1 using real_exact {
+        read sz1 as ex_z1;
+        call relu(ex_z1)
+            -> (sz2 as ex_z2);
+        implements [r1];
+    }
+
+    action C2 using real_exact {
+        read sz2 as ex_z2;
+        read sW2 as ex_W2;
+        call conv2d(ex_z2, ex_W2; stride = [1, 1], padding = [1, 1])
+            -> (sz3 as ex_z3);
+        implements [c2];
+    }
+
+    action Cs using real_exact {
+        read sx as ex_x;
+        read sWs as ex_Ws;
+        call conv2d(ex_x, ex_Ws; stride = [2, 2], padding = [0, 0])
+            -> (sq as ex_q);
+        implements [cs];
+    }
+
+    action J using real_exact {
+        read sz3 as ex_z3;
+        read sq as ex_q;
+        call add(ex_z3, ex_q)
+            -> (sz4 as ex_z4);
+        implements [join];
+    }
+
+    action R2 using real_exact {
+        read sz4 as ex_z4;
+        call relu(ex_z4)
+            -> (sy as ex_y);
+        implements [r2];
+    }
+
+    precedence C1 < R1;
+    precedence R1 < C2;
+    precedence C2 < J;
+    precedence Cs < J;
+    precedence J < R2;
+
+    decode {
+        sy as ex_y -> output y using identity_f64;
+    }
+}
+
+domain all_projected_inputs for ProjectedResidual = all;
+
+discrepancy exact_output for ProjectedResidual = exact;
+
+certify baseline_exact
+    execution baseline
+    refines ProjectedResidual
+    parameters zero_weights
+    on all_projected_inputs
+    with exact_output
+    tolerance 0.0
+{
+    safety by slot_analysis;
+    semantics by construction residual_direct;
+}
+
+materialization residual_activations for baseline {
+    baseline 0 B;
+    value ex_z1 as mz1 produced_by C1 consumed_by [R1] size 8 MiB;
+    value ex_z2 as mz2 produced_by R1 consumed_by [C2] size 8 MiB;
+    value ex_z3 as mz3 produced_by C2 consumed_by [J] size 4 MiB;
+    value ex_q as mq produced_by Cs consumed_by [J] size 8 MiB;
+    value ex_z4 as mz4 produced_by J consumed_by [R2] size 4 MiB;
+    value ex_y as my produced_by R2 consumed_by [] size 4 MiB retain;
+}

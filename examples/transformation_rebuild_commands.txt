@@ -1,0 +1,5 @@
+# Milestone 4A Table 4.1 audit examples.
+
+ritl transformation-rebuild-map --classes scheduling
+ritl transformation-rebuild-map --classes structural,storage
+ritl transformation-rebuild-map --classes placement-layout,numerical

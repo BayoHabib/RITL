@@ -1,0 +1,20 @@
+[package]
+name = "ritl-dataflow"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-diagnostics = { path = "../ritl-diagnostics" }
+ritl-execution = { path = "../ritl-execution" }
+ritl-hash = { path = "../ritl-hash" }
+ritl-hir = { path = "../ritl-hir" }
+ritl-materialization = { path = "../ritl-materialization" }
+serde_json = "1"
+
+[dev-dependencies]
+ritl-semantics = { path = "../ritl-semantics" }
+ritl-syntax = { path = "../ritl-syntax" }
+
+[lints]
+workspace = true

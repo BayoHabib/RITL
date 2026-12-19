@@ -1,0 +1,21 @@
+[package]
+name = "ritl-backend-triton"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-analysis = { path = "../ritl-analysis" }
+ritl-execution = { path = "../ritl-execution" }
+ritl-hash = { path = "../ritl-hash" }
+ritl-hir = { path = "../ritl-hir" }
+ritl-proof = { path = "../ritl-proof" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+ritl-semantics = { path = "../ritl-semantics" }
+ritl-syntax = { path = "../ritl-syntax" }
+
+[lints]
+workspace = true

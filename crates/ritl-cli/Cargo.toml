@@ -1,0 +1,32 @@
+[package]
+name = "ritl-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ritl"
+path = "src/main.rs"
+
+[dependencies]
+ritl-params = { path = "../ritl-params" }
+ritl-hash = { path = "../ritl-hash" }
+ritl-analysis = { path = "../ritl-analysis" }
+ritl-bounds = { path = "../ritl-bounds" }
+ritl-execution = { path = "../ritl-execution" }
+ritl-hir = { path = "../ritl-hir" }
+ritl-io = { path = "../ritl-io" }
+ritl-kernel-demand = { path = "../ritl-kernel-demand" }
+ritl-materialization = { path = "../ritl-materialization" }
+ritl-numerics = { path = "../ritl-numerics" }
+ritl-dataflow = { path = "../ritl-dataflow" }
+ritl-proof = { path = "../ritl-proof" }
+ritl-semantics = { path = "../ritl-semantics" }
+ritl-syntax = { path = "../ritl-syntax" }
+ritl-transform = { path = "../ritl-transform" }
+ritl-backend-triton = { path = "../ritl-backend-triton" }
+ritl-backend-onnx = { path = "../ritl-backend-onnx" }
+ritl-serving = { path = "../ritl-serving" }
+
+[lints]
+workspace = true

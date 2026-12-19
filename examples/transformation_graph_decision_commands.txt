@@ -1,0 +1,4 @@
+ritl compose-error --initial 1/20 --relative 1/10,1/5
+ritl pareto-frontier --axes M,Q,F,N --vectors "A:11,24,9,2;B:14,0,8,0;C:8,12,11,4;D:12,24,10,3;E:8,0,15,0"
+ritl decision-sandwich --lower 10 --upper 12 --deadline 13 --unit ms
+ritl decision-sandwich --lower 10 --upper none --deadline 13 --unit ms

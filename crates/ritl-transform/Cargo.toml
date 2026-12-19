@@ -1,0 +1,25 @@
+[package]
+name = "ritl-transform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-analysis = { path = "../ritl-analysis" }
+ritl-bounds = { path = "../ritl-bounds" }
+ritl-hash = { path = "../ritl-hash" }
+ritl-dataflow = { path = "../ritl-dataflow" }
+ritl-diagnostics = { path = "../ritl-diagnostics" }
+ritl-hir = { path = "../ritl-hir" }
+ritl-execution = { path = "../ritl-execution" }
+ritl-materialization = { path = "../ritl-materialization" }
+ritl-kernel-demand = { path = "../ritl-kernel-demand" }
+ritl-io = { path = "../ritl-io" }
+ritl-proof = { path = "../ritl-proof" }
+ritl-semantics = { path = "../ritl-semantics" }
+
+[dev-dependencies]
+ritl-syntax = { path = "../ritl-syntax" }
+
+[lints]
+workspace = true

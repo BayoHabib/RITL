@@ -1,0 +1,73 @@
+// Book reference: Chapter 2, discussion following Proposition 2.13.
+// The completion boundary has an 8 B logical/reserved peak. Reserving the
+// output of B at launch overlaps it with the 6 B input and raises the physical
+// reservation peak to 14 B.
+
+numerics exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic ReservationChain using exact {
+    input x : tensor<f64, []>;
+    value u : tensor<f64, []>;
+    value v : tensor<f64, []>;
+
+    op a = relu(x) -> u;
+    op b = relu(u) -> v;
+    observe v;
+}
+
+execution chain for ReservationChain {
+    exec_value ex_x : tensor<f64, []>;
+    exec_value ex_u : tensor<f64, []>;
+    exec_value ex_v : tensor<f64, []>;
+
+    slot sx : tensor<f64, []>;
+    slot su : tensor<f64, []>;
+    slot sv : tensor<f64, []>;
+
+    encode {
+        input x -> sx as ex_x using identity_f64;
+    }
+
+    action A using exact {
+        read sx as ex_x;
+        call relu(ex_x) -> (su as ex_u);
+        implements [a];
+    }
+
+    action B using exact {
+        read su as ex_u;
+        call relu(ex_u) -> (sv as ex_v);
+        implements [b];
+    }
+
+    precedence A < B;
+
+    decode {
+        sv as ex_v -> output v using identity_f64;
+    }
+}
+
+domain all_chain_inputs for ReservationChain = all;
+discrepancy exact_chain_output for ReservationChain = exact;
+
+certify chain_exact
+    execution chain
+    refines ReservationChain
+    on all_chain_inputs
+    with exact_chain_output
+    tolerance 0.0
+{
+    safety by slot_analysis;
+    semantics by construction direct_identity;
+}
+
+materialization chain_values for chain {
+    baseline 0 B;
+    value ex_u as mu produced_by A consumed_by [B] size 6 B;
+    value ex_v as mv produced_by B consumed_by [] size 8 B retain;
+}

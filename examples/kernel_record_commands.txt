@@ -1,0 +1,3 @@
+ritl affine-record --n 8 --scalar-bytes 2
+ritl kernel-demand-status
+ritl reduction-demand --n 16 --scalar-bytes 2

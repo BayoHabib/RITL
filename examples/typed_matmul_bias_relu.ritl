@@ -1,0 +1,81 @@
+// Book reference: Chapter 1, Figure 1.1 and Example 1.6.
+// Typed semantic port graph for Y = ReLU(XW + 1_B b^T).
+
+const B = 1;
+const d = 2;
+const h = 2;
+
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic MatMulBiasRelu using real_exact {
+    input X : tensor<f64, [B, d]>;
+
+    param W : tensor<f64, [d, h]>;
+    param b : tensor<f64, [h]>;
+
+    value U : tensor<f64, [B, h]>;
+    value V : tensor<f64, [B, h]>;
+    value Y : tensor<f64, [B, h]>;
+
+    op omm = matmul(X, W) -> U;
+    op obias = bias_add(U, b) -> V;
+    op orelu = relu(V) -> Y;
+
+    observe Y;
+}
+
+// Separate execution candidate for the same semantic graph. Its actions and
+// slots are not fields of the semantic tuple above.
+execution separate_actions for MatMulBiasRelu {
+    exec_value ex_X : tensor<f64, [B, d]>;
+    exec_value ex_W : tensor<f64, [d, h]>;
+    exec_value ex_b : tensor<f64, [h]>;
+    exec_value ex_U : tensor<f64, [B, h]>;
+    exec_value ex_V : tensor<f64, [B, h]>;
+    exec_value ex_Y : tensor<f64, [B, h]>;
+
+    slot sX : tensor<f64, [B, d]>;
+    slot sW : tensor<f64, [d, h]>;
+    slot sb : tensor<f64, [h]>;
+    slot sU : tensor<f64, [B, h]>;
+    slot sV : tensor<f64, [B, h]>;
+    slot sY : tensor<f64, [B, h]>;
+
+    encode {
+        input X -> sX as ex_X using identity_f64;
+        param W -> sW as ex_W using identity_f64;
+        param b -> sb as ex_b using identity_f64;
+    }
+
+    action Kmm using real_exact {
+        read sX as ex_X;
+        read sW as ex_W;
+        call matmul(ex_X, ex_W) -> (sU as ex_U);
+        implements [omm];
+    }
+
+    action Kbias using real_exact {
+        read sU as ex_U;
+        read sb as ex_b;
+        call bias_add(ex_U, ex_b) -> (sV as ex_V);
+        implements [obias];
+    }
+
+    action Krelu using real_exact {
+        read sV as ex_V;
+        call relu(ex_V) -> (sY as ex_Y);
+        implements [orelu];
+    }
+
+    precedence Kmm < Kbias;
+    precedence Kbias < Krelu;
+
+    decode {
+        sY as ex_Y -> output Y using identity_f64;
+    }
+}

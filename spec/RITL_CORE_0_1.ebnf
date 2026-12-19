@@ -1,0 +1,304 @@
+(* RITL Core 0.1 — Concrete Syntax Candidate
+   This EBNF is a source-language grammar.
+   Normative meaning is defined by the Core 0.1 IR and judgments,
+   not by this grammar alone. *)
+
+source_file       = { top_level_decl } ;
+
+top_level_decl    = const_decl
+                  | numerics_decl
+                  | semantic_decl
+                  | execution_decl
+                  | materialization_decl
+                  | parameter_set_decl
+                  | domain_decl
+                  | discrepancy_decl
+                  | certify_decl
+                  ;
+
+(* ---------- Milestone 2A downstream materialization syntax ---------- *)
+
+materialization_decl
+                  = "materialization", identifier, "for", identifier, "{",
+                      "baseline", size_lit, ";",
+                      { materialization_value_decl },
+                    "}" ;
+
+materialization_value_decl
+                  = ("source" | "value"), identifier, "as", identifier,
+                    { materialization_clause }, ";" ;
+
+materialization_clause
+                  = "produced_by", identifier
+                  | "consumed_by", "[", [ identifier, { ",", identifier } ], "]"
+                  | "size", size_lit
+                  | "retain" ;
+
+size_lit          = integer_lit, byte_unit ;
+byte_unit         = "B" | "KiB" | "MiB" | "GiB" ;
+
+(* ---------- Constants and fixed shapes ---------- *)
+
+const_decl        = "const", identifier, "=", dim_expr, ";" ;
+
+dim_expr          = dim_sum ;
+dim_sum           = dim_product, { ("+" | "-"), dim_product } ;
+dim_product       = dim_atom, { "*", dim_atom } ;
+dim_atom          = integer_lit | identifier | "(", dim_expr, ")" ;
+
+tensor_type       = "tensor", "<", element_type, ",", shape, ">" ;
+shape             = "[", [ dim_expr, { ",", dim_expr } ], "]" ;
+element_type      = identifier ;
+
+(* ---------- Reference numerical contracts ---------- *)
+
+numerics_decl     = "numerics", identifier, "{",
+                      scalar_clause,
+                      rounding_clause,
+                      fma_clause,
+                      reassociation_clause,
+                      [ reduction_clause ],
+                    "}" ;
+
+scalar_clause     = "scalar", "=", identifier, ";" ;
+rounding_clause   = "rounding", "=", identifier, ";" ;
+fma_clause        = "fma", "=", policy_value, ";" ;
+reassociation_clause
+                  = "reassociation", "=", policy_value, ";" ;
+policy_value      = "allowed" | "forbidden" | identifier ;
+
+reduction_clause  = "reduction", "{",
+                      "order", "=", identifier, ";",
+                      "accumulator", "=", identifier, ";",
+                      "round_after_each_step", "=", boolean_lit, ";",
+                    "}" ;
+
+(* ---------- Semantic Core surface syntax ---------- *)
+
+semantic_decl     = "semantic", identifier, "using", identifier, "{",
+                      { semantic_item },
+                    "}" ;
+
+semantic_item     = semantic_value_decl
+                  | semantic_op_decl
+                  | observe_decl
+                  ;
+
+semantic_value_decl
+                  = semantic_role, identifier, ":", tensor_type, ";" ;
+
+semantic_role     = "input" | "param" | "value" ;
+
+semantic_op_decl  = "op", identifier, "=",
+                    identifier, "(", [ semantic_arg_list ],
+                    [ ";", attr_list ], ")",
+                    "->", value_result_list, ";" ;
+
+semantic_arg_list = identifier, { ",", identifier } ;
+
+value_result_list = identifier
+                  | "(", [ identifier, { ",", identifier } ], ")"
+                  ;
+
+observe_decl      = "observe", identifier, { ",", identifier }, ";" ;
+
+(* ---------- Execution Core surface syntax ---------- *)
+
+execution_decl    = "execution", identifier, "for", identifier, "{",
+                      { exec_value_decl | slot_decl },
+                      encode_block,
+                      { action_decl | precedence_decl },
+                      decode_block,
+                    "}" ;
+
+exec_value_decl   = "exec_value", identifier, ":", tensor_type, ";" ;
+slot_decl         = "slot", identifier, ":", tensor_type, ";" ;
+
+encode_block      = "encode", "{", { encode_binding }, "}" ;
+
+encode_binding    = source_kind, identifier,
+                    "->", identifier, "as", identifier,
+                    "using", identifier, ";" ;
+
+source_kind       = "input" | "param" ;
+
+action_decl       = "action", identifier, "using", identifier, "{",
+                      { read_stmt },
+                      call_stmt,
+                      { action_annotation },
+                    "}" ;
+
+action_annotation = implements_stmt
+                  | summary_stmt
+                  ;
+
+read_stmt         = "read", identifier, "as", identifier, ";" ;
+
+call_stmt         = "call", identifier, "(",
+                      [ exec_arg_list ],
+                      [ ";", attr_list ],
+                    ")",
+                    "->", exec_result_list, ";" ;
+
+exec_arg_list     = identifier, { ",", identifier } ;
+
+exec_result_list  = "(",
+                      [ exec_result, { ",", exec_result } ],
+                    ")" ;
+
+exec_result       = identifier, "as", identifier ;
+
+implements_stmt   = "implements", "[",
+                      [ identifier, { ",", identifier } ],
+                    "]", ";" ;
+
+summary_stmt      = "summary", summary_spec, ";" ;
+
+summary_spec      = "exact", summary_op_list
+                  | "stutter"
+                  | "by", identifier, summary_op_list,
+                    "(", [ attr_list ], ")"
+                  ;
+
+(* Summary operator lists are ordered and non-empty. Registered-rule
+   attributes are canonicalized during HIR lowering. An action may carry
+   at most one implements statement and at most one summary statement;
+   either annotation may appear first. *)
+summary_op_list   = "[", identifier,
+                      { ",", identifier },
+                    "]" ;
+
+precedence_decl   = "precedence", identifier, "<", identifier, ";" ;
+
+decode_block      = "decode", "{", { decode_binding }, "}" ;
+
+decode_binding    = identifier, "as", identifier,
+                    "->", "output", identifier,
+                    "using", identifier, ";" ;
+
+
+(* ---------- Concrete parameter valuations ---------- *)
+
+parameter_set_decl = "parameters", identifier, "for", identifier, "{",
+                       { parameter_binding },
+                     "}" ;
+
+parameter_binding  = "bind", identifier, "=",
+                     "external", string_lit,
+                     "encoding", identifier,
+                     "sha256", string_lit,
+                     ";" ;
+
+
+(* ---------- Domains ---------- *)
+
+domain_decl       = "domain", identifier, "for", identifier, "=",
+                    domain_spec, ";" ;
+
+domain_spec       = "all"
+                  | "external", identifier
+                  ;
+
+(* Core 0.1 intentionally does not embed a general predicate language
+   for infinite domains. Such domains are supplied by a registered
+   external domain object. *)
+
+(* ---------- Discrepancies ---------- *)
+
+discrepancy_decl  = "discrepancy", identifier, "for", identifier, "=",
+                    discrepancy_spec,
+                    [ "traits", "[", trait_list, "]" ],
+                    ";" ;
+
+discrepancy_spec  = "exact"
+                  | "external", identifier
+                  ;
+
+trait_list        = discrepancy_trait,
+                    { ",", discrepancy_trait } ;
+
+discrepancy_trait = "reflexive"
+                  | "separating"
+                  | "symmetric"
+                  | "triangle"
+                  ;
+
+(* ---------- Refinement claims ---------- *)
+
+certify_decl      = "certify", identifier,
+                    "execution", identifier,
+                    "refines", identifier,
+                    [ "parameters", identifier ],
+                    "on", identifier,
+                    "with", identifier,
+                    "tolerance", number_lit,
+                    "{",
+                      safety_clause,
+                      semantics_clause,
+                    "}" ;
+
+safety_clause     = "safety", "by", safety_method, ";" ;
+
+safety_method     = "slot_analysis"
+                  | "external", identifier
+                  ;
+
+semantics_clause  = "semantics", "by", proof_method, ";" ;
+
+proof_method      = "construction", identifier
+                  | "translation_validation", identifier
+                  | "numerical_bound", identifier
+                  | "external", identifier
+                  ;
+
+(* ---------- Attributes ---------- *)
+
+attr_list         = attr, { ",", attr } ;
+attr              = identifier, "=", attr_value ;
+
+attr_value        = number_lit
+                  | boolean_lit
+                  | string_lit
+                  | identifier
+                  | list_lit
+                  ;
+
+list_lit          = "[", [ attr_value, { ",", attr_value } ], "]" ;
+
+(* ---------- Lexical classes ---------- *)
+
+boolean_lit       = "true" | "false" ;
+number_lit        = integer_lit | float_lit ;
+
+(* The following lexical productions are descriptive.
+   The lexer implements them directly. *)
+
+identifier        = letter_or_underscore,
+                    { letter_or_digit_or_underscore } ;
+
+integer_lit       = digit, { digit } ;
+
+float_lit         = digit, { digit }, ".", digit, { digit },
+                    [ exponent_part ]
+                  | digit, { digit }, exponent_part
+                  ;
+
+exponent_part     = ("e" | "E"), [ "+" | "-" ],
+                    digit, { digit } ;
+
+string_lit        = '"', { string_char }, '"' ;
+
+letter_or_underscore
+                  = "A"…"Z" | "a"…"z" | "_" ;
+
+letter_or_digit_or_underscore
+                  = letter_or_underscore | digit ;
+
+digit             = "0"…"9" ;
+
+string_char       = ? any Unicode scalar except unescaped '"' or newline ? ;
+
+(* Whitespace and comments are skipped by the lexer.
+   Line comment:  // ... newline
+   Block comment: /* ... */  (non-nesting in Core 0.1)
+*)

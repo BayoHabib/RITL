@@ -1,0 +1,126 @@
+// Chapter 3.1, Example 3.9: three independent producer-consumer pairs.
+
+numerics exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic PartitionSpill using exact {
+    input x1 : tensor<f64, []>;
+    input x2 : tensor<f64, []>;
+    input x3 : tensor<f64, []>;
+    value u1 : tensor<f64, []>;
+    value u2 : tensor<f64, []>;
+    value u3 : tensor<f64, []>;
+    value y1 : tensor<f64, []>;
+    value y2 : tensor<f64, []>;
+    value y3 : tensor<f64, []>;
+
+    op make1 = relu(x1) -> u1;
+    op make2 = relu(x2) -> u2;
+    op make3 = relu(x3) -> u3;
+    op finish1 = relu(u1) -> y1;
+    op finish2 = relu(u2) -> y2;
+    op finish3 = relu(u3) -> y3;
+    observe y1;
+    observe y2;
+    observe y3;
+}
+
+execution partition_spill for PartitionSpill {
+    exec_value ex_x1 : tensor<f64, []>;
+    exec_value ex_x2 : tensor<f64, []>;
+    exec_value ex_x3 : tensor<f64, []>;
+    exec_value ex_u1 : tensor<f64, []>;
+    exec_value ex_u2 : tensor<f64, []>;
+    exec_value ex_u3 : tensor<f64, []>;
+    exec_value ex_y1 : tensor<f64, []>;
+    exec_value ex_y2 : tensor<f64, []>;
+    exec_value ex_y3 : tensor<f64, []>;
+
+    slot sx1 : tensor<f64, []>;
+    slot sx2 : tensor<f64, []>;
+    slot sx3 : tensor<f64, []>;
+    slot su1 : tensor<f64, []>;
+    slot su2 : tensor<f64, []>;
+    slot su3 : tensor<f64, []>;
+    slot sy1 : tensor<f64, []>;
+    slot sy2 : tensor<f64, []>;
+    slot sy3 : tensor<f64, []>;
+
+    encode {
+        input x1 -> sx1 as ex_x1 using identity_f64;
+        input x2 -> sx2 as ex_x2 using identity_f64;
+        input x3 -> sx3 as ex_x3 using identity_f64;
+    }
+
+    action A1 using exact {
+        read sx1 as ex_x1;
+        call relu(ex_x1) -> (su1 as ex_u1);
+        implements [make1];
+    }
+    action A2 using exact {
+        read sx2 as ex_x2;
+        call relu(ex_x2) -> (su2 as ex_u2);
+        implements [make2];
+    }
+    action A3 using exact {
+        read sx3 as ex_x3;
+        call relu(ex_x3) -> (su3 as ex_u3);
+        implements [make3];
+    }
+    action B1 using exact {
+        read su1 as ex_u1;
+        call relu(ex_u1) -> (sy1 as ex_y1);
+        implements [finish1];
+    }
+    action B2 using exact {
+        read su2 as ex_u2;
+        call relu(ex_u2) -> (sy2 as ex_y2);
+        implements [finish2];
+    }
+    action B3 using exact {
+        read su3 as ex_u3;
+        call relu(ex_u3) -> (sy3 as ex_y3);
+        implements [finish3];
+    }
+
+    precedence A1 < B1;
+    precedence A2 < B2;
+    precedence A3 < B3;
+
+    decode {
+        sy1 as ex_y1 -> output y1 using identity_f64;
+        sy2 as ex_y2 -> output y2 using identity_f64;
+        sy3 as ex_y3 -> output y3 using identity_f64;
+    }
+}
+
+domain all_partition_inputs for PartitionSpill = all;
+discrepancy exact_partition_outputs for PartitionSpill = exact;
+
+certify partition_spill_exact
+    execution partition_spill
+    refines PartitionSpill
+    on all_partition_inputs
+    with exact_partition_outputs
+    tolerance 0.0
+{
+    safety by slot_analysis;
+    semantics by construction direct_identity;
+}
+
+materialization partition_values for partition_spill {
+    baseline 0 B;
+    source ex_x1 as mx1 consumed_by [A1] size 2 B;
+    source ex_x2 as mx2 consumed_by [A2] size 2 B;
+    source ex_x3 as mx3 consumed_by [A3] size 2 B;
+    value ex_u1 as mu1 produced_by A1 consumed_by [B1] size 2 B;
+    value ex_u2 as mu2 produced_by A2 consumed_by [B2] size 2 B;
+    value ex_u3 as mu3 produced_by A3 consumed_by [B3] size 2 B;
+    value ex_y1 as my1 produced_by B1 consumed_by [] size 2 B retain;
+    value ex_y2 as my2 produced_by B2 consumed_by [] size 2 B retain;
+    value ex_y3 as my3 produced_by B3 consumed_by [] size 2 B retain;
+}

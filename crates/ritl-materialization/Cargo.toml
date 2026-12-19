@@ -1,0 +1,19 @@
+[package]
+name = "ritl-materialization"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-analysis = { path = "../ritl-analysis" }
+ritl-diagnostics = { path = "../ritl-diagnostics" }
+ritl-execution = { path = "../ritl-execution" }
+ritl-hir = { path = "../ritl-hir" }
+ritl-hash = { path = "../ritl-hash" }
+
+[dev-dependencies]
+ritl-semantics = { path = "../ritl-semantics" }
+ritl-syntax = { path = "../ritl-syntax" }
+
+[lints]
+workspace = true

@@ -1,0 +1,95 @@
+// Heterogeneous strategy fixture: Conv+ReLU fusion followed by two-way Add tiling.
+
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic FusionTiling using real_exact {
+    input image : tensor<f64, [1, 1, 8, 8]>;
+    input residual : tensor<f64, [1, 2, 6, 6]>;
+    param W : tensor<f64, [2, 1, 3, 3]>;
+
+    value z : tensor<f64, [1, 2, 6, 6]>;
+    value a : tensor<f64, [1, 2, 6, 6]>;
+    value out : tensor<f64, [1, 2, 6, 6]>;
+
+    op conv = conv2d(
+        image,
+        W;
+        stride = [1, 1],
+        padding = [0, 0],
+        dilation = [1, 1],
+        groups = 1
+    ) -> z;
+    op relu = relu(z) -> a;
+    op sum = add(a, residual) -> out;
+
+    observe out;
+}
+
+execution fusion_tiling for FusionTiling {
+    exec_value ex_image : tensor<f64, [1, 1, 8, 8]>;
+    exec_value ex_residual : tensor<f64, [1, 2, 6, 6]>;
+    exec_value ex_W : tensor<f64, [2, 1, 3, 3]>;
+    exec_value ex_z : tensor<f64, [1, 2, 6, 6]>;
+    exec_value ex_a : tensor<f64, [1, 2, 6, 6]>;
+    exec_value ex_out : tensor<f64, [1, 2, 6, 6]>;
+
+    slot s_image : tensor<f64, [1, 1, 8, 8]>;
+    slot s_residual : tensor<f64, [1, 2, 6, 6]>;
+    slot s_W : tensor<f64, [2, 1, 3, 3]>;
+    slot s_z : tensor<f64, [1, 2, 6, 6]>;
+    slot s_a : tensor<f64, [1, 2, 6, 6]>;
+    slot s_out : tensor<f64, [1, 2, 6, 6]>;
+
+    encode {
+        input image -> s_image as ex_image using identity_f64;
+        input residual -> s_residual as ex_residual using identity_f64;
+        param W -> s_W as ex_W using identity_f64;
+    }
+
+    action Conv using real_exact {
+        read s_image as ex_image;
+        read s_W as ex_W;
+        call conv2d(
+            ex_image,
+            ex_W;
+            stride = [1, 1],
+            padding = [0, 0],
+            dilation = [1, 1],
+            groups = 1
+        ) -> (s_z as ex_z);
+        implements [conv];
+    }
+
+    action Relu using real_exact {
+        read s_z as ex_z;
+        call relu(ex_z) -> (s_a as ex_a);
+        implements [relu];
+    }
+
+    action Add using real_exact {
+        read s_a as ex_a;
+        read s_residual as ex_residual;
+        call add(ex_a, ex_residual) -> (s_out as ex_out);
+        implements [sum];
+    }
+
+    precedence Conv < Relu;
+    precedence Relu < Add;
+
+    decode {
+        s_out as ex_out -> output out using identity_f64;
+    }
+}
+
+// image=512 B, residual=576 B, W=144 B.
+materialization fusion_tiling_values for fusion_tiling {
+    baseline 1232 B;
+    value ex_z as m_z produced_by Conv consumed_by [Relu] size 576 B;
+    value ex_a as m_a produced_by Relu consumed_by [Add] size 576 B;
+    value ex_out as m_out produced_by Add consumed_by [] size 576 B retain;
+}

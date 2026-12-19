@@ -1,0 +1,56 @@
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic FusedChain using real_exact {
+    input x : tensor<f64, []>;
+
+    value u : tensor<f64, []>;
+    value y : tensor<f64, []>;
+
+    op add1 = add_const(x; value = 1.0) -> u;
+    op scale2 = scale(u; alpha = 2.0) -> y;
+
+    observe y;
+}
+
+execution fused for FusedChain {
+    exec_value ex_x : tensor<f64, []>;
+    exec_value ex_y : tensor<f64, []>;
+
+    slot sx : tensor<f64, []>;
+    slot sy : tensor<f64, []>;
+
+    encode {
+        input x -> sx as ex_x using identity_f64;
+    }
+
+    action Fused using real_exact {
+        read sx as ex_x;
+        call fused_add_const_scale(ex_x; value = 1.0, alpha = 2.0)
+            -> (sy as ex_y);
+        implements [add1, scale2];
+        summary exact [add1, scale2];
+    }
+
+    decode {
+        sy as ex_y -> output y using identity_f64;
+    }
+}
+
+domain all_fused_chain_inputs for FusedChain = all;
+discrepancy exact_fused_chain_output for FusedChain = exact;
+
+certify fused_chain_exact
+    execution fused
+    refines FusedChain
+    on all_fused_chain_inputs
+    with exact_fused_chain_output
+    tolerance 0.0
+{
+    safety by slot_analysis;
+    semantics by construction weak_forward;
+}

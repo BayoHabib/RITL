@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/ritl-diagnostics",
+  "crates/ritl-hash",
+  "crates/ritl-params",
+  "crates/ritl-syntax",
+  "crates/ritl-hir",
+  "crates/ritl-semantics",
+  "crates/ritl-execution",
+  "crates/ritl-analysis",
+  "crates/ritl-materialization",
+  "crates/ritl-io",
+  "crates/ritl-bounds",
+  "crates/ritl-transform",
+  "crates/ritl-kernel-demand",
+  "crates/ritl-numerics",
+  "crates/ritl-dataflow",
+  "crates/ritl-proof",
+  "crates/ritl-backend-triton",
+  "crates/ritl-backend-onnx",
+  "crates/ritl-serving",
+  "crates/ritl-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+authors = ["RITL contributors"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"

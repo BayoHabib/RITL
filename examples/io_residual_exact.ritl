@@ -1,0 +1,113 @@
+// Chapter 3.1, Example 3.7: the projected residual I/O game after
+// pre-resident weights and the main input have been removed as baseline.
+
+numerics exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic IoResidual using exact {
+    input x : tensor<f64, []>;
+    input q : tensor<f64, []>;
+    value z1 : tensor<f64, []>;
+    value z2 : tensor<f64, []>;
+    value z3 : tensor<f64, []>;
+    value z4 : tensor<f64, []>;
+    value y : tensor<f64, []>;
+
+    op c1 = relu(x) -> z1;
+    op r1 = relu(z1) -> z2;
+    op c2 = relu(z2) -> z3;
+    op j = add(q, z3) -> z4;
+    op r2 = relu(z4) -> y;
+    observe y;
+}
+
+execution io_residual for IoResidual {
+    exec_value ex_x : tensor<f64, []>;
+    exec_value ex_q : tensor<f64, []>;
+    exec_value ex_z1 : tensor<f64, []>;
+    exec_value ex_z2 : tensor<f64, []>;
+    exec_value ex_z3 : tensor<f64, []>;
+    exec_value ex_z4 : tensor<f64, []>;
+    exec_value ex_y : tensor<f64, []>;
+
+    slot sx : tensor<f64, []>;
+    slot sq : tensor<f64, []>;
+    slot s1 : tensor<f64, []>;
+    slot s2 : tensor<f64, []>;
+    slot s3 : tensor<f64, []>;
+    slot s4 : tensor<f64, []>;
+    slot sy : tensor<f64, []>;
+
+    encode {
+        input x -> sx as ex_x using identity_f64;
+        input q -> sq as ex_q using identity_f64;
+    }
+
+    action C1 using exact {
+        read sx as ex_x;
+        call relu(ex_x) -> (s1 as ex_z1);
+        implements [c1];
+    }
+
+    action R1 using exact {
+        read s1 as ex_z1;
+        call relu(ex_z1) -> (s2 as ex_z2);
+        implements [r1];
+    }
+
+    action C2 using exact {
+        read s2 as ex_z2;
+        call relu(ex_z2) -> (s3 as ex_z3);
+        implements [c2];
+    }
+
+    action J using exact {
+        read sq as ex_q;
+        read s3 as ex_z3;
+        call add(ex_q, ex_z3) -> (s4 as ex_z4);
+        implements [j];
+    }
+
+    action R2 using exact {
+        read s4 as ex_z4;
+        call relu(ex_z4) -> (sy as ex_y);
+        implements [r2];
+    }
+
+    precedence C1 < R1;
+    precedence R1 < C2;
+    precedence C2 < J;
+    precedence J < R2;
+
+    decode {
+        sy as ex_y -> output y using identity_f64;
+    }
+}
+
+domain all_io_residual_inputs for IoResidual = all;
+discrepancy exact_io_residual_output for IoResidual = exact;
+
+certify io_residual_exact
+    execution io_residual
+    refines IoResidual
+    on all_io_residual_inputs
+    with exact_io_residual_output
+    tolerance 0.0
+{
+    safety by slot_analysis;
+    semantics by construction direct_identity;
+}
+
+materialization io_residual_values for io_residual {
+    baseline 0 B;
+    source ex_q as mq consumed_by [J] size 8 MiB;
+    value ex_z1 as mz1 produced_by C1 consumed_by [R1] size 8 MiB;
+    value ex_z2 as mz2 produced_by R1 consumed_by [C2] size 8 MiB;
+    value ex_z3 as mz3 produced_by C2 consumed_by [J] size 4 MiB;
+    value ex_z4 as mz4 produced_by J consumed_by [R2] size 4 MiB;
+    value ex_y as my produced_by R2 consumed_by [] size 4 MiB retain;
+}

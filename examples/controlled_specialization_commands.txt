@@ -1,0 +1,3 @@
+ritl embedding-demand --table-rows 8 --width 4 --scalar-bytes 2 --indices 2,5,2,2,7
+ritl convolution-demand --batch 1 --input-channels 1 --input-height 5 --input-width 5 --output-channels 2 --output-height 3 --output-width 3 --kernel-height 2 --kernel-width 2 --stride-height 1 --stride-width 1 --dilation-height 2 --dilation-width 2 --input-bytes 2 --max-fiber-visits 1000
+ritl routing-demand --tokens 4 --experts 3 --input-width 2 --output-width 3 --input-bytes 2 --output-bytes 4 --max-degree-entries 100 --routes 0:0,0:1,1:1,3:1

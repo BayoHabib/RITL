@@ -1,0 +1,17 @@
+[package]
+name = "ritl-params"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ritl-diagnostics = { path = "../ritl-diagnostics" }
+ritl-hash = { path = "../ritl-hash" }
+ritl-hir = { path = "../ritl-hir" }
+ritl-semantics = { path = "../ritl-semantics" }
+
+[dev-dependencies]
+ritl-syntax = { path = "../ritl-syntax" }
+
+[lints]
+workspace = true

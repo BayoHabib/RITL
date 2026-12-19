@@ -1,0 +1,58 @@
+numerics real_exact {
+    scalar = real;
+    rounding = exact;
+    fma = allowed;
+    reassociation = allowed;
+}
+
+semantic ReluWithOperationalStutter using real_exact {
+    input x : tensor<f64, []>;
+
+    value y : tensor<f64, []>;
+
+    op relu1 = relu(x) -> y;
+
+    observe y;
+}
+
+execution stuttered for ReluWithOperationalStutter {
+    exec_value ex_x : tensor<f64, []>;
+    exec_value ex_y : tensor<f64, []>;
+
+    slot sx : tensor<f64, []>;
+    slot sy : tensor<f64, []>;
+
+    encode {
+        input x -> sx as ex_x using identity_f64;
+    }
+
+    action Sync using real_exact {
+        call synchronize() -> ();
+        summary stutter;
+    }
+
+    action Relu using real_exact {
+        read sx as ex_x;
+        call relu(ex_x) -> (sy as ex_y);
+        implements [relu1];
+        summary exact [relu1];
+    }
+
+    decode {
+        sy as ex_y -> output y using identity_f64;
+    }
+}
+
+domain all_stutter_inputs for ReluWithOperationalStutter = all;
+discrepancy exact_stutter_output for ReluWithOperationalStutter = exact;
+
+certify operational_stutter_exact
+    execution stuttered
+    refines ReluWithOperationalStutter
+    on all_stutter_inputs
+    with exact_stutter_output
+    tolerance 0.0
+{
+    safety by slot_analysis;
+    semantics by construction weak_forward;
+}
