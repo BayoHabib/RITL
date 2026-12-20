@@ -1,5 +1,12 @@
 # RITL Rust implementation status
 
+## Parameterized serving laboratory and dual rollout
+
+The [dual rollout experiment](SERVING_ROLLOUT.md) extends the original four
+policies with a fifth choice. Both rollout policies now score their continuations
+directly. The independent validation harness compares them with token-level
+replay and a finite oracle across 1,092 synthetic instances.
+
 ## Research Milestone R8A/R9A - finite resource-unlocking serving arena
 
 Implemented the first executable bridge from the Chapter 8 stateful model to

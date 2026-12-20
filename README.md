@@ -69,11 +69,16 @@ actions that become legal at each step.
 | Local pressure | Decode C | 13.50 |
 | One-step rollout over FCFS | Decode B | 9.45 |
 | Exact Bellman oracle | Decode B | 9.45 |
+| Dual rollout over FCFS and weighted singleton service | Decode B | 9.45 |
 
 Times are in the declared laboratory units. The Bellman oracle gives the
 exact optimum for this finite instance. The
 [serving validation record](MILESTONE_R8A_R9A_SERVING_VALIDATION.md) gives the
 request weights, service times, and scope of each claim.
+
+Try `--policy all --weights 4,1,1` to see the two rollout policies make
+different decisions. The [serving experiments](SERVING_ROLLOUT.md) explain the
+cost calculation and include a case where the dual rollout misses the optimum.
 
 ## What you can explore
 
