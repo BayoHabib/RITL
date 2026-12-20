@@ -5,6 +5,8 @@ use std::fmt::{self, Write as _};
 
 use ritl_hash::{CanonicalBytes, Digest};
 
+mod rollout;
+
 pub const SERVING_ARENA_SCHEMA: &str = "ritl.serving.finite-arena/1";
 pub const SERVING_STATE_SCHEMA: &str = "ritl.serving.state/1";
 pub const SERVING_TRANSITION_SCHEMA: &str = "ritl.serving.transition/1";
@@ -214,6 +216,8 @@ pub enum ServingPolicy {
     Fcfs,
     GradientPressure,
     FcfsOneStepRollout,
+    /// Scores every legal action against both FCFS and weighted singleton service.
+    DualRollout,
     BellmanOptimal,
 }
 
@@ -278,6 +282,7 @@ impl ServingPolicyRun {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServingError {
+    InvalidLaboratoryParameter(&'static str),
     ArenaNotCanonical,
     StateNotCanonical,
     UnknownRequest(RequestId),
@@ -290,6 +295,7 @@ pub enum ServingError {
 impl fmt::Display for ServingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidLaboratoryParameter(message) => f.write_str(message),
             Self::ArenaNotCanonical => write!(f, "finite serving arena is not canonical"),
             Self::StateNotCanonical => write!(f, "finite serving state is not canonical"),
             Self::UnknownRequest(request) => write!(f, "unknown serving request `{request}`"),
@@ -303,36 +309,81 @@ impl fmt::Display for ServingError {
 
 impl std::error::Error for ServingError {}
 
+/// Parameters for the fixed three-request laboratory, always in A, B, C order.
+/// A waits for prefill. B and C occupy both slots. One singleton token costs 20 ticks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LaboratoryAConfig {
+    pub weights: [u32; 3],
+    pub decode_tokens: [u32; 3],
+    pub prefill_ticks: u32,
+    pub paired_decode_ticks: u32,
+}
+
+impl Default for LaboratoryAConfig {
+    fn default() -> Self {
+        Self {
+            weights: [2, 1, 1],
+            decode_tokens: [1, 1, 2],
+            prefill_ticks: 3,
+            paired_decode_ticks: 36,
+        }
+    }
+}
+
+impl LaboratoryAConfig {
+    /// Build a validated instance. The token limit bounds the depth of the
+    /// recursive exact oracle to at most 97 transitions in this laboratory.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for zero costs, zero weights or lengths outside 1..=32.
+    pub fn build(self) -> Result<FiniteServingArena, ServingError> {
+        if self.weights.contains(&0) {
+            return Err(ServingError::InvalidLaboratoryParameter(
+                "weights must be positive",
+            ));
+        }
+        if self.decode_tokens.iter().any(|n| !(1..=32).contains(n)) {
+            return Err(ServingError::InvalidLaboratoryParameter(
+                "each laboratory token count must be in 1..=32",
+            ));
+        }
+        if self.prefill_ticks == 0 || self.paired_decode_ticks == 0 {
+            return Err(ServingError::InvalidLaboratoryParameter(
+                "service durations must be positive",
+            ));
+        }
+        Ok(build_laboratory(self))
+    }
+}
+
 /// Defines the exact finite resource-unlocking laboratory from Chapter 9.
 /// One time unit contains twenty ticks, so all durations are integral.
 #[must_use]
 pub fn define_resource_unlocking_laboratory() -> FiniteServingArena {
-    let requests = vec![
-        RequestSpec {
-            id: RequestId(0),
-            name: "A".to_owned(),
-            weight: 2,
-            prefill_ticks: 3,
-            decode_tokens: 1,
-            starts_prefilled: false,
-        },
-        RequestSpec {
-            id: RequestId(1),
-            name: "B".to_owned(),
-            weight: 1,
-            prefill_ticks: 0,
-            decode_tokens: 1,
-            starts_prefilled: true,
-        },
-        RequestSpec {
-            id: RequestId(2),
-            name: "C".to_owned(),
-            weight: 1,
-            prefill_ticks: 0,
-            decode_tokens: 2,
-            starts_prefilled: true,
-        },
-    ];
+    build_laboratory(LaboratoryAConfig::default())
+}
+
+fn build_laboratory(config: LaboratoryAConfig) -> FiniteServingArena {
+    let requests = ["A", "B", "C"]
+        .into_iter()
+        .zip(0_u32..)
+        .map(|(name, id)| {
+            let i = id as usize;
+            RequestSpec {
+                id: RequestId(id),
+                name: name.to_owned(),
+                weight: u64::from(config.weights[i]),
+                prefill_ticks: if i == 0 {
+                    u64::from(config.prefill_ticks)
+                } else {
+                    0
+                },
+                decode_tokens: config.decode_tokens[i],
+                starts_prefilled: i != 0,
+            }
+        })
+        .collect::<Vec<_>>();
     let phases = requests
         .iter()
         .map(|request| {
@@ -348,13 +399,17 @@ pub fn define_resource_unlocking_laboratory() -> FiniteServingArena {
     let mut arena = FiniteServingArena {
         schema: SERVING_ARENA_SCHEMA,
         id: Digest::ZERO,
-        label: "Chapter 9 resource-unlocking laboratory A".to_owned(),
+        label: if config == LaboratoryAConfig::default() {
+            "Chapter 9 resource-unlocking laboratory A".to_owned()
+        } else {
+            "Parameterized resource-unlocking laboratory A".to_owned()
+        },
         tick_unit: "one-twentieth-time-unit".to_owned(),
         ticks_per_time_unit: 20,
         kv_capacity_slots: 2,
         max_decode_batch: 2,
         single_decode_ticks: 20,
-        paired_decode_ticks: 36,
+        paired_decode_ticks: u64::from(config.paired_decode_ticks),
         requests,
         fcfs_priority: vec![RequestId(2), RequestId(1), RequestId(0)],
         initial: ServingState {
@@ -586,7 +641,13 @@ pub fn run_serving_policy(
     }
     let optimality_claim = match policy {
         ServingPolicy::Fcfs | ServingPolicy::GradientPressure => ServingOptimalityClaim::None,
-        ServingPolicy::FcfsOneStepRollout => ServingOptimalityClaim::NoWorseThanFcfsBaseline,
+        ServingPolicy::FcfsOneStepRollout | ServingPolicy::DualRollout => {
+            // Confirm the baseline bound for this instance before exposing the claim.
+            if weighted_completion_ticks > rollout::fcfs_cost(arena, &arena.initial)? {
+                return Err(ServingError::RunNotCanonical);
+            }
+            ServingOptimalityClaim::NoWorseThanFcfsBaseline
+        }
         ServingPolicy::BellmanOptimal => ServingOptimalityClaim::ExactFiniteArena,
     };
     let mut run = ServingPolicyRun {
@@ -693,7 +754,17 @@ fn choose_action(
             arena,
             state,
             actions,
-            |arena, successor, _| deterministic_cost_to_go(arena, successor, ServingPolicy::Fcfs),
+            |arena, successor, _| rollout::fcfs_cost(arena, successor),
+            memo,
+        ),
+        ServingPolicy::DualRollout => choose_min_by_continuation(
+            arena,
+            state,
+            actions,
+            |arena, successor, _| {
+                let fcfs = rollout::fcfs_cost(arena, successor)?;
+                Ok(fcfs.min(rollout::singleton_cost(arena, successor)?))
+            },
             memo,
         ),
         ServingPolicy::BellmanOptimal => {
@@ -804,6 +875,7 @@ where
     best.map(|(_, action)| action).ok_or(ServingError::Deadlock)
 }
 
+#[cfg(test)]
 fn deterministic_cost_to_go(
     arena: &FiniteServingArena,
     state: &ServingState,
