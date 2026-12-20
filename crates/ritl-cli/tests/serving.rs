@@ -115,3 +115,54 @@ fn completion_solver_frees_c_before_admitting_a() {
     assert!(text.contains("weighted_completion_ticks: 1971"));
     assert!(text.contains("optimality_claim: ExactFiniteArena"));
 }
+
+#[test]
+fn estimates_must_be_explicit_valid_and_used() {
+    for args in [
+        &["--policy", "estimated-completion"][..],
+        &["--estimates", "1,1,1"],
+        &["--policy", "optimal", "--estimates", "1,1,1"],
+        &["--policy", "estimated-completion", "--estimates", "1,2"],
+        &["--policy", "estimated-completion", "--estimates", "1,0,1"],
+        &["--policy", "estimated-completion", "--estimates", "33,1,1"],
+        &[
+            "--policy",
+            "estimated-completion",
+            "--estimates",
+            "1,1,1",
+            "--estimates",
+            "1,1,1",
+        ],
+    ] {
+        let out = lab(args);
+        assert!(!out.status.success(), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn estimated_completion_distinguishes_simulated_lengths_from_predictions() {
+    let out = lab(&[
+        "--policy",
+        "estimated-completion",
+        "--weights",
+        "8,3,1",
+        "--tokens",
+        "4,6,3",
+        "--estimates",
+        "4,3,6",
+        "--prefill-ticks",
+        "1",
+        "--pair-ticks",
+        "37",
+    ]);
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.matches("SERVING POLICY RUN").count(), 1);
+    assert!(text.contains("policy: EstimatedCompletion"));
+    assert!(text.contains("estimated_tokens: [4, 3, 6]"));
+    assert!(text.contains("step 0: action=decode(r1),"));
+    assert!(text.contains("completion: request=r1,name=B,ticks=120"));
+    assert!(text.contains("weighted_completion_ticks: 2229"));
+    assert!(text.contains("optimality_claim: None"));
+}

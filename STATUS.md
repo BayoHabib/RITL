@@ -1,5 +1,14 @@
 # RITL Rust implementation status
 
+## Estimated output lengths in laboratory A
+
+The [length uncertainty experiment](SERVING_FORECAST.md) adds an opt-in
+`EstimatedCompletion` policy. Specify `--policy estimated-completion` and
+`--estimates A,B,C` to run it. Only the simulator sees true remaining
+lengths. A separate model replans after each committed action and
+observed end signal. Its run carries no optimality or baseline claim.
+The default six-policy output stays unchanged.
+
 ## Exact completion-order scheduling in laboratory A
 
 The [completion solver](SERVING_COMPLETION.md) evaluates three prefixes

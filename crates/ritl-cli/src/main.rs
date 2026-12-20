@@ -6668,38 +6668,45 @@ fn run_r2_closure(options: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn serving_number(key: &str, value: &str) -> Result<u32, String> {
+    value
+        .parse::<u32>()
+        .map_err(|_| format!("{key} requires unsigned 32-bit integers"))
+}
+
+fn serving_triple(key: &str, value: &str) -> Result<[u32; 3], String> {
+    let parts = value.split(',').collect::<Vec<_>>();
+    let [a, b, c] = parts.as_slice() else {
+        return Err(format!("{key} requires three integers in A,B,C order"));
+    };
+    Ok([
+        serving_number(key, a)?,
+        serving_number(key, b)?,
+        serving_number(key, c)?,
+    ])
+}
+
 fn serving_config(options: &[String]) -> Result<ritl_serving::LaboratoryAConfig, String> {
-    let number = |key: &str, value: &str| {
-        value
-            .parse::<u32>()
-            .map_err(|_| format!("{key} requires unsigned 32-bit integers"))
-    };
-    let triple = |key: &str, value: &str| {
-        let parts = value.split(',').collect::<Vec<_>>();
-        let [a, b, c] = parts.as_slice() else {
-            return Err(format!("{key} requires three integers in A,B,C order"));
-        };
-        Ok([number(key, a)?, number(key, b)?, number(key, c)?])
-    };
     let mut config = ritl_serving::LaboratoryAConfig::default();
     if let Some(s) = optional_option(options, "--weights")? {
-        config.weights = triple("--weights", s)?;
+        config.weights = serving_triple("--weights", s)?;
     }
     if let Some(s) = optional_option(options, "--tokens")? {
-        config.decode_tokens = triple("--tokens", s)?;
+        config.decode_tokens = serving_triple("--tokens", s)?;
     }
     if let Some(s) = optional_option(options, "--prefill-ticks")? {
-        config.prefill_ticks = number("--prefill-ticks", s)?;
+        config.prefill_ticks = serving_number("--prefill-ticks", s)?;
     }
     if let Some(s) = optional_option(options, "--pair-ticks")? {
-        config.paired_decode_ticks = number("--pair-ticks", s)?;
+        config.paired_decode_ticks = serving_number("--pair-ticks", s)?;
     }
     Ok(config)
 }
 
 fn run_serving_lab_a(options: &[String]) -> Result<(), String> {
     if options == ["--help"] {
-        println!("ritl serving-lab-a [--policy all|fcfs|pressure|rollout|dual-rollout|optimal|completion-optimal] [--weights A,B,C] [--tokens A,B,C] [--prefill-ticks N] [--pair-ticks N]");
+        println!("ritl serving-lab-a [--policy all|fcfs|pressure|rollout|dual-rollout|optimal|completion-optimal|estimated-completion] [--estimates A,B,C] [--weights A,B,C] [--tokens A,B,C] [--prefill-ticks N] [--pair-ticks N]");
+        println!("Use --estimates only with --policy estimated-completion. Supply three predicted total token counts in 1..=32. --tokens sets the simulator truth.");
         println!("Defaults: weights 2,1,1; tokens 1,1,2 (each 1..=32); prefill A 3; pair 36; singleton 20. All inputs must be positive integers.");
         return Ok(());
     }
@@ -6711,10 +6718,22 @@ fn run_serving_lab_a(options: &[String]) -> Result<(), String> {
             "--tokens",
             "--prefill-ticks",
             "--pair-ticks",
+            "--estimates",
         ],
     )?;
     let selected = optional_option(options, "--policy")?.unwrap_or("all");
+    if selected != "estimated-completion" && optional_option(options, "--estimates")?.is_some() {
+        return Err("--estimates requires --policy estimated-completion".to_owned());
+    }
     let policies = match selected {
+        "estimated-completion" => {
+            let estimates =
+                serving_triple("--estimates", required_option(options, "--estimates")?)?;
+            if estimates.iter().any(|n| !(1..=32).contains(n)) {
+                return Err("--estimates requires three token counts in 1..=32".to_owned());
+            }
+            vec![ritl_serving::ServingPolicy::EstimatedCompletion { estimates }]
+        }
         "all" => vec![
             ritl_serving::ServingPolicy::Fcfs,
             ritl_serving::ServingPolicy::GradientPressure,
@@ -6731,7 +6750,7 @@ fn run_serving_lab_a(options: &[String]) -> Result<(), String> {
         "completion-optimal" => vec![ritl_serving::ServingPolicy::CompletionOptimal],
         other => {
             return Err(format!(
-                "unknown serving policy `{other}`; expected all, fcfs, pressure, rollout, dual-rollout, optimal, or completion-optimal"
+                "unknown serving policy `{other}`; expected all, fcfs, pressure, rollout, dual-rollout, optimal, completion-optimal, or estimated-completion"
             ));
         }
     };

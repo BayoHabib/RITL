@@ -150,7 +150,7 @@ fn time_serving_decisions() {
                 for (i, policy) in pair {
                     let start = Instant::now();
                     let action =
-                        choose_action(&arena, state, black_box(policy), &actions, &mut empty)
+                        choose_action(&arena, state, black_box(policy), &actions, &mut empty, None)
                             .unwrap();
                     let elapsed = start.elapsed().as_nanos();
                     black_box(action);

@@ -82,6 +82,9 @@ different decisions. The [serving experiments](SERVING_ROLLOUT.md) explain the
 cost calculation and include a case where the dual rollout misses the optimum.
 Use `--policy completion-optimal` to reproduce the exact Bellman decisions
 with [a direct calculation at request completions](SERVING_COMPLETION.md).
+To [test incorrect length estimates](SERVING_FORECAST.md), compare
+`--policy estimated-completion --tokens 4,6,3 --estimates 4,3,6`
+with `--policy optimal --tokens 4,6,3`.
 
 ## What you can explore
 

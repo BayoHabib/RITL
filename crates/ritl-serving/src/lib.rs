@@ -6,6 +6,7 @@ use std::fmt::{self, Write as _};
 use ritl_hash::{CanonicalBytes, Digest};
 
 mod completion;
+mod forecast;
 mod rollout;
 
 pub const SERVING_ARENA_SCHEMA: &str = "ritl.serving.finite-arena/1";
@@ -222,6 +223,10 @@ pub enum ServingPolicy {
     BellmanOptimal,
     /// Exact completion-order solver for the fixed three-request laboratory.
     CompletionOptimal,
+    /// Re-plan on estimated total lengths, observing only actual completion signals.
+    EstimatedCompletion {
+        estimates: [u32; 3],
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -588,16 +593,41 @@ pub fn apply_serving_action(
     Ok(transition)
 }
 
+// Construct the planner's inputs from an explicit allowlist. In particular,
+// do not clone the simulator's arena or pass any of its content addresses.
+fn forecast_inputs(
+    arena: &FiniteServingArena,
+    estimates: [u32; 3],
+) -> Result<LaboratoryAConfig, ServingError> {
+    let [a, b, c] = arena.requests.as_slice() else {
+        return Err(ServingError::ArenaNotCanonical);
+    };
+    let narrow = |v| u32::try_from(v).map_err(|_| ServingError::ArenaNotCanonical);
+    Ok(LaboratoryAConfig {
+        weights: [narrow(a.weight)?, narrow(b.weight)?, narrow(c.weight)?],
+        decode_tokens: estimates,
+        prefill_ticks: narrow(a.prefill_ticks)?,
+        paired_decode_ticks: narrow(arena.paired_decode_ticks)?,
+    })
+}
+
 /// Executes one deterministic serving policy to completion.
 ///
 /// # Errors
 ///
-/// Returns an error for a stale arena, deadlock, or invalid transition.
+/// Returns an error for a stale arena, deadlock, invalid transition or
+/// an estimated length outside 1..=32.
 pub fn run_serving_policy(
     arena: &FiniteServingArena,
     policy: ServingPolicy,
 ) -> Result<ServingPolicyRun, ServingError> {
     audit_serving_arena(arena)?;
+    let mut forecast = match policy {
+        ServingPolicy::EstimatedCompletion { estimates } => {
+            Some(forecast::Forecast::new(forecast_inputs(arena, estimates)?)?)
+        }
+        _ => None,
+    };
     let mut state = arena.initial.clone();
     let mut transitions = Vec::new();
     let mut completion_ticks = Vec::new();
@@ -609,8 +639,20 @@ pub fn run_serving_policy(
         if actions.is_empty() {
             return Err(ServingError::Deadlock);
         }
-        let action = choose_action(arena, &state, policy, &actions, &mut memo)?;
+        let action = choose_action(
+            arena,
+            &state,
+            policy,
+            &actions,
+            &mut memo,
+            forecast.as_ref(),
+        )?;
         let transition = apply_serving_action(arena, &state, &action)?;
+        if let Some(planner) = &mut forecast {
+            let finished =
+                std::array::from_fn(|i| transition.target.phases[i] == RequestPhase::Complete);
+            planner.observe(&action, finished);
+        }
         elapsed_ticks = elapsed_ticks
             .checked_add(transition.elapsed_ticks)
             .ok_or(ServingError::ArithmeticOverflow)?;
@@ -643,7 +685,9 @@ pub fn run_serving_policy(
         return Err(ServingError::RunNotCanonical);
     }
     let optimality_claim = match policy {
-        ServingPolicy::Fcfs | ServingPolicy::GradientPressure => ServingOptimalityClaim::None,
+        ServingPolicy::Fcfs
+        | ServingPolicy::GradientPressure
+        | ServingPolicy::EstimatedCompletion { .. } => ServingOptimalityClaim::None,
         ServingPolicy::FcfsOneStepRollout | ServingPolicy::DualRollout => {
             // Confirm the baseline bound for this instance before exposing the claim.
             if weighted_completion_ticks > rollout::fcfs_cost(arena, &arena.initial)? {
@@ -699,7 +743,12 @@ pub fn dump_serving_policy_run(run: &ServingPolicyRun, arena: &FiniteServingAren
     let _ = writeln!(output, "schema: {}", run.schema);
     let _ = writeln!(output, "id: {}", run.id);
     let _ = writeln!(output, "arena: {}", run.arena);
-    let _ = writeln!(output, "policy: {:?}", run.policy);
+    if let ServingPolicy::EstimatedCompletion { estimates } = run.policy {
+        let _ = writeln!(output, "policy: EstimatedCompletion");
+        let _ = writeln!(output, "estimated_tokens: {estimates:?}");
+    } else {
+        let _ = writeln!(output, "policy: {:?}", run.policy);
+    }
     let _ = writeln!(output, "tick_unit: {}", arena.tick_unit);
     let _ = writeln!(output, "ticks_per_time_unit: {}", arena.ticks_per_time_unit);
     let _ = writeln!(output, "kv_capacity_slots: {}", arena.kv_capacity_slots);
@@ -755,8 +804,12 @@ fn choose_action(
     policy: ServingPolicy,
     actions: &[ServingAction],
     memo: &mut BTreeMap<ServingState, u128>,
+    forecast: Option<&forecast::Forecast>,
 ) -> Result<ServingAction, ServingError> {
     match policy {
+        ServingPolicy::EstimatedCompletion { .. } => forecast
+            .ok_or(ServingError::StateNotCanonical)?
+            .choose(actions),
         ServingPolicy::Fcfs => choose_fcfs(arena, actions),
         ServingPolicy::GradientPressure => choose_pressure(arena, state, actions),
         ServingPolicy::FcfsOneStepRollout => choose_min_by_continuation(
@@ -776,17 +829,25 @@ fn choose_action(
             },
             memo,
         ),
-        ServingPolicy::CompletionOptimal => choose_min_by_continuation(
-            arena,
-            state,
-            actions,
-            |arena, successor, _| completion::cost(arena, successor),
-            memo,
-        ),
+        ServingPolicy::CompletionOptimal => choose_completion(arena, state, actions),
         ServingPolicy::BellmanOptimal => {
             choose_min_by_continuation(arena, state, actions, optimal_cost_to_go, memo)
         }
     }
+}
+
+fn choose_completion(
+    arena: &FiniteServingArena,
+    state: &ServingState,
+    actions: &[ServingAction],
+) -> Result<ServingAction, ServingError> {
+    choose_min_by_continuation(
+        arena,
+        state,
+        actions,
+        |arena, successor, _| completion::cost(arena, successor),
+        &mut BTreeMap::new(),
+    )
 }
 
 fn choose_fcfs(
@@ -902,7 +963,7 @@ fn deterministic_cost_to_go(
     let mut memo = BTreeMap::new();
     while !state.is_terminal() {
         let actions = legal_actions(arena, &state)?;
-        let action = choose_action(arena, &state, policy, &actions, &mut memo)?;
+        let action = choose_action(arena, &state, policy, &actions, &mut memo, None)?;
         let transition = apply_serving_action(arena, &state, &action)?;
         total = total
             .checked_add(transition.objective_increment)
