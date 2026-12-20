@@ -6668,8 +6668,51 @@ fn run_r2_closure(options: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn serving_config(options: &[String]) -> Result<ritl_serving::LaboratoryAConfig, String> {
+    let number = |key: &str, value: &str| {
+        value
+            .parse::<u32>()
+            .map_err(|_| format!("{key} requires unsigned 32-bit integers"))
+    };
+    let triple = |key: &str, value: &str| {
+        let parts = value.split(',').collect::<Vec<_>>();
+        let [a, b, c] = parts.as_slice() else {
+            return Err(format!("{key} requires three integers in A,B,C order"));
+        };
+        Ok([number(key, a)?, number(key, b)?, number(key, c)?])
+    };
+    let mut config = ritl_serving::LaboratoryAConfig::default();
+    if let Some(s) = optional_option(options, "--weights")? {
+        config.weights = triple("--weights", s)?;
+    }
+    if let Some(s) = optional_option(options, "--tokens")? {
+        config.decode_tokens = triple("--tokens", s)?;
+    }
+    if let Some(s) = optional_option(options, "--prefill-ticks")? {
+        config.prefill_ticks = number("--prefill-ticks", s)?;
+    }
+    if let Some(s) = optional_option(options, "--pair-ticks")? {
+        config.paired_decode_ticks = number("--pair-ticks", s)?;
+    }
+    Ok(config)
+}
+
 fn run_serving_lab_a(options: &[String]) -> Result<(), String> {
-    validate_options(options, &["--policy"])?;
+    if options == ["--help"] {
+        println!("ritl serving-lab-a [--policy all|fcfs|pressure|rollout|dual-rollout|optimal] [--weights A,B,C] [--tokens A,B,C] [--prefill-ticks N] [--pair-ticks N]");
+        println!("Defaults: weights 2,1,1; tokens 1,1,2 (each 1..=32); prefill A 3; pair 36; singleton 20. All inputs must be positive integers.");
+        return Ok(());
+    }
+    validate_options(
+        options,
+        &[
+            "--policy",
+            "--weights",
+            "--tokens",
+            "--prefill-ticks",
+            "--pair-ticks",
+        ],
+    )?;
     let selected = optional_option(options, "--policy")?.unwrap_or("all");
     let policies = match selected {
         "all" => vec![
@@ -6677,24 +6720,35 @@ fn run_serving_lab_a(options: &[String]) -> Result<(), String> {
             ritl_serving::ServingPolicy::GradientPressure,
             ritl_serving::ServingPolicy::FcfsOneStepRollout,
             ritl_serving::ServingPolicy::BellmanOptimal,
+            ritl_serving::ServingPolicy::DualRollout,
         ],
         "fcfs" => vec![ritl_serving::ServingPolicy::Fcfs],
         "pressure" => vec![ritl_serving::ServingPolicy::GradientPressure],
         "rollout" => vec![ritl_serving::ServingPolicy::FcfsOneStepRollout],
+        "dual-rollout" => vec![ritl_serving::ServingPolicy::DualRollout],
         "optimal" => vec![ritl_serving::ServingPolicy::BellmanOptimal],
         other => {
             return Err(format!(
-                "unknown serving policy `{other}`; expected all, fcfs, pressure, rollout, or optimal"
+                "unknown serving policy `{other}`; expected all, fcfs, pressure, rollout, dual-rollout, or optimal"
             ));
         }
     };
-    let arena = ritl_serving::define_resource_unlocking_laboratory();
+    let config = serving_config(options)?;
+    let arena = config.build().map_err(|error| error.to_string())?;
     ritl_serving::audit_serving_arena(&arena).map_err(|error| error.to_string())?;
     println!("FINITE SERVING LABORATORY A");
     println!("arena: {}", arena.label());
     println!("arena id: {}", arena.id());
     println!("KV capacity: {} slots", arena.kv_capacity_slots());
     println!("objective: weighted completion time");
+    if config != ritl_serving::LaboratoryAConfig::default() {
+        println!("weights A/B/C: {:?}", config.weights);
+        println!("decode tokens A/B/C: {:?}", config.decode_tokens);
+        println!(
+            "prefill A: {} ticks, pair: {} ticks, singleton: 20 ticks",
+            config.prefill_ticks, config.paired_decode_ticks
+        );
+    }
     println!();
     for (index, policy) in policies.iter().copied().enumerate() {
         let run =
