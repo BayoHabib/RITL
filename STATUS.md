@@ -1,5 +1,15 @@
 # RITL Rust implementation status
 
+## Exact completion-order scheduling in laboratory A
+
+The [completion solver](SERVING_COMPLETION.md) evaluates three prefixes
+when two residents share the KV cache. It reproduces the token-level
+Bellman decisions using constant space for the projected cost. The CLI
+keeps `--policy optimal` for Bellman and adds `--policy completion-optimal`.
+The default and `all` append a sixth trace to the five existing records.
+Rust callers matching `ServingPolicy` exhaustively must cover the new
+`CompletionOptimal` variant. The exact claim applies to laboratory A only.
+
 ## Parameterized serving laboratory and dual rollout
 
 The [dual rollout experiment](SERVING_ROLLOUT.md) extends the original four

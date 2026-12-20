@@ -6699,7 +6699,7 @@ fn serving_config(options: &[String]) -> Result<ritl_serving::LaboratoryAConfig,
 
 fn run_serving_lab_a(options: &[String]) -> Result<(), String> {
     if options == ["--help"] {
-        println!("ritl serving-lab-a [--policy all|fcfs|pressure|rollout|dual-rollout|optimal] [--weights A,B,C] [--tokens A,B,C] [--prefill-ticks N] [--pair-ticks N]");
+        println!("ritl serving-lab-a [--policy all|fcfs|pressure|rollout|dual-rollout|optimal|completion-optimal] [--weights A,B,C] [--tokens A,B,C] [--prefill-ticks N] [--pair-ticks N]");
         println!("Defaults: weights 2,1,1; tokens 1,1,2 (each 1..=32); prefill A 3; pair 36; singleton 20. All inputs must be positive integers.");
         return Ok(());
     }
@@ -6721,15 +6721,17 @@ fn run_serving_lab_a(options: &[String]) -> Result<(), String> {
             ritl_serving::ServingPolicy::FcfsOneStepRollout,
             ritl_serving::ServingPolicy::BellmanOptimal,
             ritl_serving::ServingPolicy::DualRollout,
+            ritl_serving::ServingPolicy::CompletionOptimal,
         ],
         "fcfs" => vec![ritl_serving::ServingPolicy::Fcfs],
         "pressure" => vec![ritl_serving::ServingPolicy::GradientPressure],
         "rollout" => vec![ritl_serving::ServingPolicy::FcfsOneStepRollout],
         "dual-rollout" => vec![ritl_serving::ServingPolicy::DualRollout],
         "optimal" => vec![ritl_serving::ServingPolicy::BellmanOptimal],
+        "completion-optimal" => vec![ritl_serving::ServingPolicy::CompletionOptimal],
         other => {
             return Err(format!(
-                "unknown serving policy `{other}`; expected all, fcfs, pressure, rollout, dual-rollout, or optimal"
+                "unknown serving policy `{other}`; expected all, fcfs, pressure, rollout, dual-rollout, optimal, or completion-optimal"
             ));
         }
     };

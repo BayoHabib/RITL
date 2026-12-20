@@ -383,6 +383,7 @@ ritl kernel-demand-status
 ritl numerical-admission-status
 ritl chapter7-closure
 ritl serving-lab-a --policy all
+ritl serving-lab-a --policy completion-optimal --weights 8,3,1 --tokens 4,6,3 --prefill-ticks 1 --pair-ticks 37
 ritl serving-lab-a --policy dual-rollout --weights 4,1,1 --tokens 1,1,2 --prefill-ticks 3 --pair-ticks 36
 ritl floating-format --precision 3 --emin -2 --emax 2
 ritl reduction-gamma --terms 1024 --unit-roundoff 1/2048 --tree balanced

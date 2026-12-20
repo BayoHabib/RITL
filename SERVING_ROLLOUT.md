@@ -24,7 +24,8 @@ inputs are positive u32 values. The laboratory accepts 1 to 32 tokens per
 request to bound the depth of the recursive oracle. Parameter order is A,B,C.
 The Rust constructor is `LaboratoryAConfig::build`. The four original policy
 records keep their identifiers on the default instance. The default and
-`--policy all` output now append a fifth record. The public `ServingPolicy`
+`--policy all` output include the dual rollout as the fifth record, followed by
+the [completion solver](SERVING_COMPLETION.md) as the sixth. The public `ServingPolicy`
 and `ServingError` enums have new variants, so exhaustive matches may need
 updating.
 
@@ -59,7 +60,8 @@ checked state transitions for executed actions and for candidate first actions.
   cost. Summing these inequalities to the terminal state bounds the realized
   cost by V(initial), hence by F(initial). The implementation checks the
   FCFS bound on the realized run. This argument gives no dominance over the
-  original rollout. Bellman remains the only exact oracle.
+  original rollout. The [completion solver](SERVING_COMPLETION.md)
+  and Bellman both solve this finite problem exactly.
 
 The projections depend on this finite arena. Arrivals, variable token
 durations, additional KV slots or several pending prefills require revalidation.
@@ -73,10 +75,11 @@ cargo build --release -p ritl-cli
 python3 tools/serving_validate.py --output target/serving.csv
 ```
 
-The Python harness uses the standard library. It checks all five traces for
+The Python harness uses the standard library. It checks all six traces for
 legality and reconstructs costs from completion times. It recomputes the
-optimum by dynamic programming and both rollout paths by simulating each
-continuation token by token. Pass `--group grid`, `--group extension` or
+optimal cost and canonical path by dynamic programming and both rollout
+paths by simulating each continuation token by token. Pass
+`--group grid`, `--group extension` or
 `--group stress` to run a single suite.
 
 | Synthetic suite | Cases | Original rollout optimal | Dual optimal | Dual better / tied / worse |

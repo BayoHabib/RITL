@@ -5,6 +5,7 @@ use std::fmt::{self, Write as _};
 
 use ritl_hash::{CanonicalBytes, Digest};
 
+mod completion;
 mod rollout;
 
 pub const SERVING_ARENA_SCHEMA: &str = "ritl.serving.finite-arena/1";
@@ -219,6 +220,8 @@ pub enum ServingPolicy {
     /// Scores every legal action against both FCFS and weighted singleton service.
     DualRollout,
     BellmanOptimal,
+    /// Exact completion-order solver for the fixed three-request laboratory.
+    CompletionOptimal,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -649,6 +652,12 @@ pub fn run_serving_policy(
             ServingOptimalityClaim::NoWorseThanFcfsBaseline
         }
         ServingPolicy::BellmanOptimal => ServingOptimalityClaim::ExactFiniteArena,
+        ServingPolicy::CompletionOptimal => {
+            if weighted_completion_ticks != completion::cost(arena, &arena.initial)? {
+                return Err(ServingError::RunNotCanonical);
+            }
+            ServingOptimalityClaim::ExactFiniteArena
+        }
     };
     let mut run = ServingPolicyRun {
         schema: SERVING_POLICY_RUN_SCHEMA,
@@ -765,6 +774,13 @@ fn choose_action(
                 let fcfs = rollout::fcfs_cost(arena, successor)?;
                 Ok(fcfs.min(rollout::singleton_cost(arena, successor)?))
             },
+            memo,
+        ),
+        ServingPolicy::CompletionOptimal => choose_min_by_continuation(
+            arena,
+            state,
+            actions,
+            |arena, successor, _| completion::cost(arena, successor),
             memo,
         ),
         ServingPolicy::BellmanOptimal => {

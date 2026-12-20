@@ -31,7 +31,7 @@ fn custom_lab_exposes_the_dual_policy_without_an_optimality_claim() {
 }
 
 #[test]
-fn all_keeps_the_historical_order_and_appends_dual() {
+fn all_keeps_the_historical_order_and_appends_completion() {
     let out = lab(&["--policy", "all"]);
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
@@ -46,14 +46,29 @@ fn all_keeps_the_historical_order_and_appends_dual() {
             "GradientPressure",
             "FcfsOneStepRollout",
             "BellmanOptimal",
-            "DualRollout"
+            "DualRollout",
+            "CompletionOptimal"
+        ]
+    );
+    let ids: Vec<_> = text
+        .lines()
+        .filter_map(|s| s.strip_prefix("id: "))
+        .collect();
+    assert_eq!(
+        &ids[..5],
+        &[
+            "159dcab105078bddf2130c85199f11170bca75b315f1ca34d4b1e7c9d853736e",
+            "b823ac62b811c640540f6ca8c22b916ae0618b578668cc6194aa761978f1d45b",
+            "ee32b83d1f859adad66463f1a9dea12e1b3c58422351610a0c9667bbf6be922d",
+            "7a4e9c04a8d058b5466e85969822956546c922689047f5718d3b0e888e387da1",
+            "ba366689c43009ef8701379813fb20c70dd81a5fc83dc338e4a5c134eec6c686",
         ]
     );
     let scores: Vec<_> = text
         .lines()
         .filter_map(|s| s.strip_prefix("weighted_completion_ticks: "))
         .collect();
-    assert_eq!(scores, ["250", "270", "189", "189", "189"]);
+    assert_eq!(scores, ["250", "270", "189", "189", "189", "189"]);
 }
 
 #[test]
@@ -74,4 +89,29 @@ fn malformed_parameters_produce_no_partial_run() {
         assert!(!out.stderr.is_empty());
     }
     assert!(lab(&["--help"]).status.success());
+}
+
+#[test]
+fn completion_solver_frees_c_before_admitting_a() {
+    let out = lab(&[
+        "--policy",
+        "completion-optimal",
+        "--weights",
+        "8,3,1",
+        "--tokens",
+        "4,6,3",
+        "--prefill-ticks",
+        "1",
+        "--pair-ticks",
+        "37",
+    ]);
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.matches("SERVING POLICY RUN").count(), 1);
+    assert!(text.contains("policy: CompletionOptimal"));
+    assert!(text.contains("step 0: action=decode(r2),"));
+    assert!(text.contains("completion: request=r2,name=C,ticks=60"));
+    assert!(text.contains("completion: request=r0,name=A,ticks=141"));
+    assert!(text.contains("weighted_completion_ticks: 1971"));
+    assert!(text.contains("optimality_claim: ExactFiniteArena"));
 }
